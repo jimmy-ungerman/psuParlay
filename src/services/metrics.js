@@ -1,4 +1,4 @@
-import client from 'prom-client';
+import client from '@prometheus-io/client';
 import pool from '../db/index.js';
 import { getJobHealth } from './healthState.js';
 import { isMockMode } from './odds.js';
