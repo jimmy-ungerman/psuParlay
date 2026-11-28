@@ -1,8 +1,8 @@
 # Stage 1: build the React frontend
 FROM node:26-alpine AS build
 WORKDIR /app
-COPY package.json .
-RUN npm install
+COPY package.json package-lock.json ./
+RUN npm ci
 COPY index.html vite.config.js postcss.config.js ./
 COPY client ./client
 COPY public ./public
