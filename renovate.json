@@ -4,6 +4,7 @@
   "schedule": ["before 9am"],
   "minimumReleaseAge": "7 days",
   "internalChecksFilter": "strict",
+  "npmrc": "allow-remote=all",
   "packageRules": [
     {
       "matchUpdateTypes": ["minor", "patch", "major"],
