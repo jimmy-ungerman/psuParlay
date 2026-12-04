@@ -226,7 +226,10 @@ router.get('/history', requireAuth, async (req, res) => {
 
       const history = byWeek(rows).map(([week_number, picks]) => {
         // historical spread_value is the cover margin, same scale as live
-        for (const p of picks) p.margin = p.spread_value;
+        for (const p of picks) {
+          p.margin = p.spread_value;
+          delete p.week_number; // only needed for bucketing; the week is on the parent
+        }
         applyWeekBadges(picks);
         const wins = picks.filter(p => p.result === 'win').length;
         const losses = picks.filter(p => p.result === 'loss').length;

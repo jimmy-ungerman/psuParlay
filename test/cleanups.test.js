@@ -110,8 +110,21 @@ describe('leaderboard history', () => {
 
     // margin + badges: wk2 ann covered by 7, bob missed by 13 -> MVP / biggest miss
     assert.deepEqual(body.history[0].picks.map(p => [p.margin, p.badge]), [[7, 'mvp'], [-13, 'miss']]);
+    assert.ok(body.history[0].picks.every(p => p.week_number === 2)); // live picks carry their week (p.*)
     // wk1: both covered by 7 — tied for MVP
     assert.deepEqual(body.history[1].picks.map(p => p.badge), ['mvp', 'mvp']);
+  });
+
+  test('past seasons: same shape, margin from spread_value, no stray week_number on picks', async () => {
+    query(`INSERT INTO historical_picks (season, week_number, display_name, user_id, result, spread_value, picked_team, canonical_team)
+           VALUES (2020, 1, 'ann', 1, 'win', 9.5, 'OSU -3', 'Ohio State'),
+                  (2020, 1, 'bob', 2, 'loss', -4, 'PSU +1', 'Penn State'),
+                  (2020, 2, 'ann', 1, 'win', 2, 'OSU -3', 'Ohio State')`);
+    const { body } = await get('/api/leaderboard/history?season=2020');
+    assert.deepEqual(body.history.map(w => [w.week_number, w.parlay_result, w.is_historical]), [[2, 'win', true], [1, 'loss', true]]);
+    assert.deepEqual(body.history[1].picks.map(p => [p.display_name, p.margin, p.badge]), [['ann', 9.5, 'mvp'], ['bob', -4, 'miss']]);
+    assert.ok(body.history[1].picks.every(p => !('week_number' in p)));
+    assert.equal(body.history[0].picks[0].badge, null); // a one-pick week has no badges
   });
 
   test('picks expose the cover margin, including over/under', async () => {
