@@ -15,14 +15,16 @@ function formatTime(iso) {
 }
 
 // Ticks once a second, so it lives in its own component — keeping the interval
-// state here means only this banner re-renders, not the whole slate.
-function Countdown({ deadline, hasPick }) {
+// state here means only this banner re-renders, not the whole slate. The slate
+// still has to lock at the deadline (isLocked reads the clock at render time),
+// so `onExpire` fires once when the countdown reaches zero to re-render it.
+function Countdown({ deadline, hasPick, onExpire }) {
   const [timeLeft, setTimeLeft] = useState(null);
   useEffect(() => {
     if (!deadline) return;
     function tick() {
       const diff = deadline - Date.now();
-      if (diff <= 0) { setTimeLeft(null); return; }
+      if (diff <= 0) { setTimeLeft(null); onExpire?.(); return; }
       const d = Math.floor(diff / 86400000);
       const h = Math.floor((diff % 86400000) / 3600000);
       const m = Math.floor((diff % 3600000) / 60000);
@@ -77,6 +79,7 @@ export default function WeekPicker() {
   const [noteSaving, setNoteSaving] = useState(false);
   const [closedSeason, setClosedSeason] = useState(null); // { season, champion } once the group has closed it out
   const [showRecap, setShowRecap] = useState(false);
+  const [, setLockedAt] = useState(0); // set when the deadline passes, to re-render the locked state
 
   async function load() {
     setLoading(true);
@@ -244,7 +247,7 @@ export default function WeekPicker() {
       </div>
 
       {/* Countdown to first kickoff */}
-      <Countdown deadline={deadline} hasPick={!!myPick} />
+      <Countdown deadline={deadline} hasPick={!!myPick} onExpire={() => setLockedAt(Date.now())} />
 
       {/* Search */}
       <div className="relative">
