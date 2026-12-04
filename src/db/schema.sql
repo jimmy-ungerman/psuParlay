@@ -118,3 +118,13 @@ CREATE TABLE IF NOT EXISTS odds_quota (
   last_cost INTEGER,
   updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
 );
+
+-- A season the group has "closed out" (regular season over; the parlay isn't
+-- played for bowls/championship week). Presence of a row = closed. The winner
+-- is derived from the standings at read time, so a late grade fix can't leave a
+-- stale champion behind.
+CREATE TABLE IF NOT EXISTS season_closures (
+  season INTEGER PRIMARY KEY,
+  closed_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+  closed_by INTEGER REFERENCES users(id) ON DELETE SET NULL
+);

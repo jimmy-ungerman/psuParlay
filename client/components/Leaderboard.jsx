@@ -1,10 +1,12 @@
 import { useState, useEffect } from 'react';
 import { api } from '../api/index.js';
+import { currentSeason } from '../utils/season.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import HeadToHead from './HeadToHead.jsx';
 import PlayerPicks from './PlayerPicks.jsx';
+import SeasonRecap from './SeasonRecap.jsx';
 
-const CURRENT_YEAR = new Date().getFullYear();
+const CURRENT_YEAR = currentSeason();
 
 function StreakChip({ streak }) {
   if (!streak) return null;
@@ -28,6 +30,8 @@ export default function Leaderboard() {
   const [error, setError] = useState('');
   const [h2hUserId, setH2hUserId] = useState(null);
   const [pickUser, setPickUser] = useState(null);
+  const [seasonStatus, setSeasonStatus] = useState(null);
+  const [showRecap, setShowRecap] = useState(false);
 
   useEffect(() => {
     api.getSeasons().then(res => {
@@ -54,7 +58,14 @@ export default function Leaderboard() {
     load();
   }, [season]);
 
+  useEffect(() => {
+    setSeasonStatus(null);
+    if (season === 'all') return;
+    api.getSeasonStatus(season).then(setSeasonStatus).catch(() => {});
+  }, [season]);
+
   const isAllTime = season === 'all';
+  const champion = seasonStatus?.closed ? seasonStatus.champion : null;
 
   if (pickUser) {
     return (
@@ -92,6 +103,21 @@ export default function Leaderboard() {
           <option value="all">All time</option>
         </select>
       </div>
+
+      {champion && (
+        <div className="rounded-xl border border-favor/40 bg-favor/10 p-4 flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="eyebrow !text-favor mb-1">{season} champion</p>
+            <p className="font-display font-extrabold text-2xl truncate">{champion.display_name}</p>
+            <p className="font-mono text-xs text-chalk-dim mt-1">
+              {champion.wins}–{champion.losses}{champion.pushes ? `–${champion.pushes}` : ''} · {champion.pct}%
+            </p>
+          </div>
+          <button onClick={() => setShowRecap(true)} className="btn btn-primary flex-shrink-0">
+            Recap
+          </button>
+        </div>
+      )}
 
       {loading ? (
         <div className="p-6 text-center text-chalk-faint">Loading standings…</div>
@@ -179,6 +205,8 @@ export default function Leaderboard() {
       {h2hUserId && (
         <HeadToHead userId={h2hUserId} onClose={() => setH2hUserId(null)} />
       )}
+
+      {showRecap && <SeasonRecap season={season} onClose={() => setShowRecap(false)} />}
     </div>
   );
 }

@@ -3,9 +3,11 @@ import pool from '../db/index.js';
 import { requireAuth } from '../middleware/auth.js';
 import { currentLine } from '../services/results.js';
 
+import { currentSeason } from '../services/season.js';
+
 const router = Router();
 
-const CURRENT_SEASON = new Date().getFullYear();
+const CURRENT_SEASON = currentSeason();
 
 // GET /api/stats/parlay-record
 // Returns week-by-week parlay outcomes and all-time totals

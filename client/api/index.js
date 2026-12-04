@@ -45,6 +45,12 @@ export const api = {
   getHistory: (season) => request('GET', `/leaderboard/history${season ? `?season=${season}` : ''}`),
   getSeasons: () => request('GET', '/leaderboard/seasons'),
 
+  // Season close-out + recap
+  getSeasonStatus: (season) => request('GET', `/seasons/${season}/status`),
+  getSeasonRecap: (season) => request('GET', `/seasons/${season}/recap`),
+  closeSeason: (season, force) => request('POST', `/seasons/${season}/close`, force ? { force: true } : undefined),
+  reopenSeason: (season) => request('DELETE', `/seasons/${season}/close`),
+
   // Reactions
   getReactions: (week, season) => request('GET', `/reactions?week=${week}&season=${season}`),
   toggleReaction: (pickId, emoji) => request('POST', '/reactions', { pickId, emoji }),

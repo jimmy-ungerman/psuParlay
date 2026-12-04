@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import { api } from '../api/index.js';
 import { useAuth } from '../context/AuthContext.jsx';
+import SeasonRecap from './SeasonRecap.jsx';
 import { matchesSearch, CONF_ORDER, getConference } from '../utils/conferences.js';
 
 function formatSpread(spread) {
@@ -28,6 +29,8 @@ export default function WeekPicker() {
   const [consensusReached, setConsensusReached] = useState(false);
   const [note, setNote] = useState('');
   const [noteSaving, setNoteSaving] = useState(false);
+  const [closedSeason, setClosedSeason] = useState(null); // { season, champion } once the group has closed it out
+  const [showRecap, setShowRecap] = useState(false);
 
   async function load() {
     setLoading(true);
@@ -39,6 +42,11 @@ export default function WeekPicker() {
       ]);
       setGames(gamesRes.games || []);
       setWeek(gamesRes.week);
+
+      const status = gamesRes.season
+        ? await api.getSeasonStatus(gamesRes.season).catch(() => null)
+        : null;
+      setClosedSeason(status?.closed ? status : null);
 
       const mine = (picksRes.picks || []).find(p => p.user_id === user?.id);
       setMyPick(mine || null);
@@ -172,6 +180,21 @@ export default function WeekPicker() {
   }, [games, activeConf, search, myPick]);
 
   if (loading) return <div className="p-6 text-center text-chalk-faint">Loading games…</div>;
+
+  if (closedSeason) {
+    return (
+      <div className="p-8 text-center flex flex-col items-center gap-3">
+        <p className="eyebrow !text-favor">{closedSeason.season} season · closed</p>
+        <p className="dateline text-3xl">That's a wrap</p>
+        <p className="text-sm text-chalk-dim max-w-[18rem]">
+          No parlay for bowls or championship week.
+          {closedSeason.champion && <> {closedSeason.champion.display_name} takes the year.</>}
+        </p>
+        <button onClick={() => setShowRecap(true)} className="btn btn-primary mt-2">See the recap</button>
+        {showRecap && <SeasonRecap season={closedSeason.season} onClose={() => setShowRecap(false)} />}
+      </div>
+    );
+  }
 
   if (games.length === 0) {
     return (

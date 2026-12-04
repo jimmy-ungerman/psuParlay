@@ -1,5 +1,9 @@
 import { useState, useEffect } from 'react';
 import { api } from '../api/index.js';
+import { currentSeason } from '../utils/season.js';
+import SeasonRecap from './SeasonRecap.jsx';
+
+const CURRENT_YEAR = currentSeason();
 
 function generateTempPassword() {
   const chars = 'abcdefghijkmnpqrstuvwxyz23456789';
@@ -28,7 +32,63 @@ export default function AdminPanel() {
   const [pwResult, setPwResult] = useState(null);
   const [resettingId, setResettingId] = useState(null);
 
+  const [seasons, setSeasons] = useState([CURRENT_YEAR]);
+  const [season, setSeason] = useState(CURRENT_YEAR);
+  const [seasonStatus, setSeasonStatus] = useState(null);
+  const [seasonBusy, setSeasonBusy] = useState(false);
+  const [seasonMsg, setSeasonMsg] = useState('');
+  const [previewRecap, setPreviewRecap] = useState(false);
+
   const appBase = window.location.origin;
+
+  useEffect(() => {
+    api.getSeasons().then(res => {
+      const list = res.seasons || [];
+      if (!list.includes(CURRENT_YEAR)) list.unshift(CURRENT_YEAR);
+      setSeasons(list);
+    }).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    setSeasonStatus(null);
+    setSeasonMsg('');
+    api.getSeasonStatus(season).then(setSeasonStatus).catch(() => {});
+  }, [season]);
+
+  async function closeSeason() {
+    if (!confirm(`Close out the ${season} season? This crowns the current leader and stops new picks. You can reopen it later.`)) return;
+    setSeasonBusy(true);
+    setSeasonMsg('');
+    try {
+      try {
+        await api.closeSeason(season);
+      } catch (err) {
+        // Unsettled picks — let the admin decide whether to close over them.
+        if (!/unsettled/.test(err.message)) throw err;
+        if (!confirm(`${err.message}. Close the season anyway? Those picks won't count.`)) return;
+        await api.closeSeason(season, true);
+      }
+      setSeasonStatus(await api.getSeasonStatus(season));
+    } catch (err) {
+      setSeasonMsg(err.message);
+    } finally {
+      setSeasonBusy(false);
+    }
+  }
+
+  async function reopenSeason() {
+    if (!confirm(`Reopen the ${season} season? The champion header goes away and picks open back up.`)) return;
+    setSeasonBusy(true);
+    setSeasonMsg('');
+    try {
+      await api.reopenSeason(season);
+      setSeasonStatus({ season, closed: false });
+    } catch (err) {
+      setSeasonMsg(err.message);
+    } finally {
+      setSeasonBusy(false);
+    }
+  }
 
   async function load() {
     setLoading(true);
@@ -113,6 +173,57 @@ export default function AdminPanel() {
 
   return (
     <div className="p-4 flex flex-col gap-6">
+      <div>
+        <p className="eyebrow mb-3">Season</p>
+        <div className="card p-3 flex flex-col gap-3">
+          <div className="flex items-center justify-between gap-2">
+            <select
+              value={season}
+              onChange={e => setSeason(parseInt(e.target.value))}
+              className="field !w-auto !py-1.5 !px-3 text-sm font-mono"
+            >
+              {seasons.map(y => <option key={y} value={y}>{y}</option>)}
+            </select>
+            <span className={`streak-chip ${seasonStatus?.closed ? 'up' : 'down'}`}>
+              {seasonStatus ? (seasonStatus.closed ? 'Closed' : 'Open') : '…'}
+            </span>
+          </div>
+          {seasonStatus?.closed && seasonStatus.champion && (
+            <p className="text-sm text-chalk">
+              Champion: <b>{seasonStatus.champion.display_name}</b>
+              <span className="text-chalk-faint"> ({seasonStatus.champion.wins}–{seasonStatus.champion.losses})</span>
+            </p>
+          )}
+          <div className="flex items-center gap-2">
+            {seasonStatus && !seasonStatus.closed && (
+              <button
+                onClick={closeSeason}
+                disabled={seasonBusy}
+                className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-cash/20 text-cash hover:bg-cash/30 transition-colors disabled:opacity-50"
+              >
+                {seasonBusy ? '…' : 'Close season & crown winner'}
+              </button>
+            )}
+            {seasonStatus?.closed && (
+              <button
+                onClick={reopenSeason}
+                disabled={seasonBusy}
+                className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-navy-sink text-chalk-dim hover:text-chalk transition-colors disabled:opacity-50"
+              >
+                {seasonBusy ? '…' : 'Reopen'}
+              </button>
+            )}
+            <button
+              onClick={() => setPreviewRecap(true)}
+              className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-navy-sink text-chalk-dim hover:text-chalk transition-colors"
+            >
+              {seasonStatus?.closed ? 'View recap' : 'Preview recap'}
+            </button>
+          </div>
+          {seasonMsg && <p className="text-bust text-xs">{seasonMsg}</p>}
+        </div>
+      </div>
+
       <div>
         <p className="eyebrow mb-3">Odds API</p>
         <div className="card p-3 flex flex-col gap-2">
@@ -275,6 +386,8 @@ export default function AdminPanel() {
           )}
         </>
       )}
+
+      {previewRecap && <SeasonRecap season={season} onClose={() => setPreviewRecap(false)} />}
 
       {pwResult && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
