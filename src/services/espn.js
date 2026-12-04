@@ -147,12 +147,14 @@ export function parseEvent(event) {
   const comp = event.competitions?.[0];
   const home = comp?.competitors?.find(c => c.homeAway === 'home');
   const away = comp?.competitors?.find(c => c.homeAway === 'away');
-  const status = mapStatus(comp?.status?.type?.name);
+  const { status, note } = mapStatus(comp?.status?.type);
 
   // ESPN returns score: "0" (a string) for games that haven't kicked off yet.
   // Only trust scores once the game is actually underway, otherwise a scheduled
-  // game gets stored as 0-0 and renders as a phantom "Final".
-  const hasLiveScore = status === 'in_progress' || status === 'complete';
+  // game gets stored as 0-0 and renders as a phantom "Final". A delayed or
+  // postponed game reports its score too, so the score job can hold onto it —
+  // but it only keeps that score if it had already seen the game start.
+  const hasLiveScore = status === 'in_progress' || status === 'complete' || note !== null;
   const parseScore = c =>
     hasLiveScore && c?.score !== undefined && c.score !== '' ? parseInt(c.score) : null;
 
@@ -167,19 +169,44 @@ export function parseEvent(event) {
     conference: normalizeConference(comp?.groups?.name),
     commenceTime: event.date,
     status,
+    statusNote: note,
     homeScore: parseScore(home),
     awayScore: parseScore(away),
   };
 }
 
-function mapStatus(espnStatus) {
-  if (espnStatus === 'STATUS_FINAL') return 'complete';
-  if (
-    espnStatus === 'STATUS_IN_PROGRESS' ||
-    espnStatus === 'STATUS_HALFTIME' ||
-    espnStatus === 'STATUS_END_PERIOD'
-  ) {
-    return 'in_progress';
+// ESPN has no "in progress but paused" status: a rain/lightning delay, a
+// postponement or a suspension arrives as its own status name. Those become a
+// `note` ('delayed' | 'postponed' | 'suspended' | 'canceled') layered on the
+// normal lifecycle status, which the score job decides from what it has already
+// seen (a game that had started stays live, with its last score).
+const NOTE_BY_STATUS = {
+  STATUS_POSTPONED: 'postponed',
+  STATUS_DELAYED: 'delayed',
+  STATUS_RAIN_DELAY: 'delayed',
+  STATUS_SUSPENDED: 'suspended',
+  STATUS_CANCELED: 'canceled',
+  STATUS_CANCELLED: 'canceled',
+};
+const KNOWN_STATUSES = new Set([
+  'STATUS_SCHEDULED', 'STATUS_IN_PROGRESS', 'STATUS_HALFTIME', 'STATUS_END_PERIOD', 'STATUS_FINAL',
+]);
+const warnedStatuses = new Set();
+
+// `type` is ESPN's competition.status.type ({ name, state, ... }).
+export function mapStatus(type) {
+  const name = type?.name;
+  if (name === 'STATUS_FINAL') return { status: 'complete', note: null };
+  if (name === 'STATUS_IN_PROGRESS' || name === 'STATUS_HALFTIME' || name === 'STATUS_END_PERIOD') {
+    return { status: 'in_progress', note: null };
   }
-  return 'scheduled';
+  if (NOTE_BY_STATUS[name]) return { status: 'scheduled', note: NOTE_BY_STATUS[name] };
+
+  // Anything else: log it once so a new ESPN status shows up in the logs, and
+  // trust ESPN's own state — 'in' means the game is on, whatever it's called.
+  if (name && !KNOWN_STATUSES.has(name) && !warnedStatuses.has(name)) {
+    warnedStatuses.add(name);
+    console.warn(`[espn] unrecognized game status ${name} (state=${type?.state}, detail="${type?.detail}")`);
+  }
+  return { status: type?.state === 'in' ? 'in_progress' : 'scheduled', note: null };
 }

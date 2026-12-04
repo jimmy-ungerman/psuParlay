@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext.jsx';
 import { api } from '../api/index.js';
+import { statusNoteLabel } from '../utils/gameStatus.js';
 
 function formatSpread(spread) {
   if (spread === null || spread === undefined) return '';
@@ -112,7 +113,7 @@ export default function ConsensusVote() {
             </p>
             <p className="font-mono text-xs text-chalk-faint mt-1">
               {location} {opponent} · {formatTime(game.commence_time)}
-              {gameLocked && (game.status === 'complete' ? ' · Final' : ' · In progress')}
+              {gameLocked && (game.status === 'complete' ? ' · Final' : ` · ${statusNoteLabel(game.status_note) ?? 'In progress'}`)}
             </p>
             {game.status === 'complete' && game.home_score !== null && (
               <p className="text-chalk-dim text-xs mt-1">
