@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import pool from '../db/index.js';
 import { requireAuth } from '../middleware/auth.js';
-import { currentLine } from '../services/results.js';
+import { coverMargin, currentLine } from '../services/results.js';
 
 import { currentSeason } from '../services/season.js';
 
@@ -140,6 +140,7 @@ router.get('/picks/:userId', requireAuth, async (req, res) => {
          ORDER BY hp.week_number DESC`,
         [season, userId, username]
       ));
+      for (const pick of picks) pick.margin = pick.spread_value;
     } else {
       ({ rows: picks } = await pool.query(
         `SELECT p.*, g.home_team, g.away_team, g.home_score, g.away_score, g.home_spread, g.total,
@@ -150,7 +151,10 @@ router.get('/picks/:userId', requireAuth, async (req, res) => {
          ORDER BY p.week_number DESC`,
         [userId, season]
       ));
-      for (const pick of picks) pick.current_line = currentLine(pick, pick);
+      for (const pick of picks) {
+        pick.current_line = currentLine(pick, pick);
+        pick.margin = coverMargin(pick, pick);
+      }
     }
 
     const count = (r) => picks.filter(p => p.result === r).length;

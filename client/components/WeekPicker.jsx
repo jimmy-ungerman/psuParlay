@@ -14,6 +14,54 @@ function formatTime(iso) {
   return d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 }
 
+// Ticks once a second, so it lives in its own component — keeping the interval
+// state here means only this banner re-renders, not the whole slate. The slate
+// still has to lock at the deadline (isLocked reads the clock at render time),
+// so `onExpire` fires once when the countdown reaches zero to re-render it.
+function Countdown({ deadline, hasPick, onExpire }) {
+  const [timeLeft, setTimeLeft] = useState(null);
+  useEffect(() => {
+    if (!deadline) return;
+    function tick() {
+      const diff = deadline - Date.now();
+      if (diff <= 0) { setTimeLeft(null); onExpire?.(); return; }
+      const d = Math.floor(diff / 86400000);
+      const h = Math.floor((diff % 86400000) / 3600000);
+      const m = Math.floor((diff % 3600000) / 60000);
+      const s = Math.floor((diff % 60000) / 1000);
+      setTimeLeft({ d, h, m, s, total: diff });
+    }
+    tick();
+    const id = setInterval(tick, 1000);
+    return () => clearInterval(id);
+  }, [deadline]);
+
+  if (!timeLeft) return null;
+  const cd = timeLeft.total < 3600000 ? 'error' : timeLeft.total < 86400000 ? 'warn' : 'neutral';
+
+  return (
+    <div
+      className={`flex items-center justify-between rounded-lg border px-3.5 py-2.5 ${
+        cd === 'error' ? 'border-bust/40 bg-bust/10'
+        : cd === 'warn' ? 'border-favor/40 bg-favor/10'
+        : 'border-line bg-navy-raised'
+      }`}
+    >
+      <span className={`eyebrow ${cd === 'error' ? '!text-bust' : cd === 'warn' ? '!text-favor' : ''}`}>
+        {hasPick ? 'Your pick locks in' : 'Pick deadline'}
+      </span>
+      <span className={`font-mono font-semibold tabular-nums text-sm ${
+        cd === 'error' ? 'text-bust' : cd === 'warn' ? 'text-favor' : 'text-chalk'
+      }`}>
+        {timeLeft.d > 0 && `${timeLeft.d}d `}
+        {(timeLeft.d > 0 || timeLeft.h > 0) && `${String(timeLeft.h).padStart(2, '0')}h `}
+        {`${String(timeLeft.m).padStart(2, '0')}m`}
+        {timeLeft.total < 3600000 && ` ${String(timeLeft.s).padStart(2, '0')}s`}
+      </span>
+    </div>
+  );
+}
+
 export default function WeekPicker() {
   const { user } = useAuth();
   const [games, setGames] = useState([]);
@@ -31,6 +79,7 @@ export default function WeekPicker() {
   const [noteSaving, setNoteSaving] = useState(false);
   const [closedSeason, setClosedSeason] = useState(null); // { season, champion } once the group has closed it out
   const [showRecap, setShowRecap] = useState(false);
+  const [, setLockedAt] = useState(0); // set when the deadline passes, to re-render the locked state
 
   async function load() {
     setLoading(true);
@@ -134,23 +183,6 @@ export default function WeekPicker() {
     return null;
   }, [games]);
 
-  const [timeLeft, setTimeLeft] = useState(null);
-  useEffect(() => {
-    if (!deadline) return;
-    function tick() {
-      const diff = deadline - Date.now();
-      if (diff <= 0) { setTimeLeft(null); return; }
-      const d = Math.floor(diff / 86400000);
-      const h = Math.floor((diff % 86400000) / 3600000);
-      const m = Math.floor((diff % 3600000) / 60000);
-      const s = Math.floor((diff % 60000) / 1000);
-      setTimeLeft({ d, h, m, s, total: diff });
-    }
-    tick();
-    const id = setInterval(tick, 1000);
-    return () => clearInterval(id);
-  }, [deadline]);
-
   // Build conference tabs from games actually present this week, in standard order
   const conferences = useMemo(() => {
     const present = new Set();
@@ -206,9 +238,6 @@ export default function WeekPicker() {
   }
 
   const isLocked = () => deadline ? new Date() >= deadline : false;
-  const cd = timeLeft
-    ? timeLeft.total < 3600000 ? 'error' : timeLeft.total < 86400000 ? 'warn' : 'neutral'
-    : null;
 
   return (
     <div className="p-4 flex flex-col gap-4">
@@ -218,27 +247,7 @@ export default function WeekPicker() {
       </div>
 
       {/* Countdown to first kickoff */}
-      {timeLeft && (
-        <div
-          className={`flex items-center justify-between rounded-lg border px-3.5 py-2.5 ${
-            cd === 'error' ? 'border-bust/40 bg-bust/10'
-            : cd === 'warn' ? 'border-favor/40 bg-favor/10'
-            : 'border-line bg-navy-raised'
-          }`}
-        >
-          <span className={`eyebrow ${cd === 'error' ? '!text-bust' : cd === 'warn' ? '!text-favor' : ''}`}>
-            {myPick ? 'Your pick locks in' : 'Pick deadline'}
-          </span>
-          <span className={`font-mono font-semibold tabular-nums text-sm ${
-            cd === 'error' ? 'text-bust' : cd === 'warn' ? 'text-favor' : 'text-chalk'
-          }`}>
-            {timeLeft.d > 0 && `${timeLeft.d}d `}
-            {(timeLeft.d > 0 || timeLeft.h > 0) && `${String(timeLeft.h).padStart(2, '0')}h `}
-            {`${String(timeLeft.m).padStart(2, '0')}m`}
-            {timeLeft.total < 3600000 && ` ${String(timeLeft.s).padStart(2, '0')}s`}
-          </span>
-        </div>
-      )}
+      <Countdown deadline={deadline} hasPick={!!myPick} onExpire={() => setLockedAt(Date.now())} />
 
       {/* Search */}
       <div className="relative">

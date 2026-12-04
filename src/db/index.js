@@ -32,6 +32,15 @@ export async function initDb() {
   const __dirname = dirname(fileURLToPath(import.meta.url));
   const schema = readFileSync(join(__dirname, 'schema.sql'), 'utf-8');
   db.exec(schema);
+
+  // Usernames are unique ignoring case ("Jimmy" and "jimmy" are the same
+  // account). If existing rows already collide the index can't be built; log it
+  // and carry on rather than refusing to boot — login then takes the first match.
+  try {
+    db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_users_username_nocase ON users(username COLLATE NOCASE)`);
+  } catch (err) {
+    console.error('Could not enforce case-insensitive usernames — resolve case-colliding users:', err.message);
+  }
   // Migrations for columns added after initial schema
   const cols = db.prepare(`PRAGMA table_info(games)`).all();
   if (!cols.some(c => c.name === 'conference')) {
@@ -139,7 +148,7 @@ export async function initDb() {
   const seedUsername = process.env.SEED_ADMIN_USERNAME;
   const seedPassword = process.env.SEED_ADMIN_PASSWORD;
   if (seedUsername && seedPassword) {
-    const existing = db.prepare('SELECT id FROM users WHERE username = ?').get(seedUsername);
+    const existing = db.prepare('SELECT id FROM users WHERE username = ? COLLATE NOCASE').get(seedUsername);
     if (!existing) {
       const hash = await bcrypt.hash(seedPassword, 12);
       db.prepare('INSERT INTO users (username, password_hash, is_admin) VALUES (?, ?, 1)').run(seedUsername, hash);

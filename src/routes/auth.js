@@ -30,7 +30,8 @@ router.post('/login', async (req, res) => {
   if (!username || !password) return res.status(400).json({ error: 'Username and password required' });
 
   try {
-    const { rows } = await pool.query('SELECT * FROM users WHERE username = $1', [username.trim()]);
+    // Case-insensitive: phone keyboards capitalize the first letter, and usernames are unique ignoring case.
+    const { rows } = await pool.query('SELECT * FROM users WHERE username = $1 COLLATE NOCASE', [username.trim()]);
     const user = rows[0];
     if (!user || !(await bcrypt.compare(password, user.password_hash))) {
       return res.status(401).json({ error: 'Invalid username or password' });
@@ -120,6 +121,11 @@ router.post('/register', async (req, res) => {
       );
       if (invites.length === 0) return res.status(400).json({ error: 'Invalid or already used invite link' });
     }
+
+    const { rows: taken } = await pool.query(
+      'SELECT id FROM users WHERE username = $1 COLLATE NOCASE', [username.trim()]
+    );
+    if (taken.length > 0) return res.status(409).json({ error: 'Username already taken' });
 
     const passwordHash = await bcrypt.hash(password, 12);
     const { rows: users } = await pool.query(
