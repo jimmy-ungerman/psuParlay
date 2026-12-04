@@ -7,6 +7,9 @@ import { getClosure } from '../services/seasonRecap.js';
 import { applyWeekBadges } from '../services/weekBadges.js';
 const router = Router();
 
+// Weekday in real Eastern time (EDT/EST), so late-night kickoffs land on the right day.
+const etWeekdayName = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'short' });
+
 // GET /api/picks?week=&season=
 router.get('/', requireAuth, async (req, res) => {
   try {
@@ -85,10 +88,9 @@ router.post('/', requireAuth, async (req, res) => {
       return res.status(400).json({ error: 'Pick deadline has passed — picks lock at 11:30 AM ET Saturday' });
     }
 
-    // Check day in ET (UTC-4 during football season) — late western-timezone games
+    // Check the day in real ET (EDT/EST) — late western-timezone games
     // (e.g. 7:30 PM MST) are stored as UTC Sunday but are still Saturday games.
-    const etDay = new Date(new Date(game.commence_time).getTime() - 4 * 60 * 60 * 1000).getUTCDay();
-    if (etDay !== 6) {
+    if (etWeekdayName.format(new Date(game.commence_time)) !== 'Sat') {
       return res.status(400).json({ error: 'Only Saturday games are eligible for picks' });
     }
 

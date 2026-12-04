@@ -1,10 +1,16 @@
+// Calendar day in America/New_York for a kickoff, as YYYY-MM-DD. Uses the real
+// zone (EDT before the first Sunday of November, EST after), not a fixed offset.
+const etDateFormat = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit',
+});
+const etDay = (commenceTime) => etDateFormat.format(new Date(commenceTime));
+
 // The college-football "week Saturday" (YYYY-MM-DD, ET) that a kickoff belongs to:
 // Thu–Sat map to that Saturday, Sun/Mon map back to the Saturday just before them.
 export function weekSaturday(commenceTime) {
-  // ET is UTC-4 (EDT) for the whole Sep–Nov season.
-  const et = new Date(new Date(commenceTime).getTime() - 4 * 3600 * 1000);
-  const day = et.getUTCDay(); // 0=Sun … 6=Sat
+  const date = new Date(`${etDay(commenceTime)}T00:00:00Z`);
+  const day = date.getUTCDay();
   const offset = day === 0 ? -1 : day === 1 ? -2 : 6 - day;
-  et.setUTCDate(et.getUTCDate() + offset);
-  return et.toISOString().slice(0, 10);
+  date.setUTCDate(date.getUTCDate() + offset);
+  return date.toISOString().slice(0, 10);
 }
