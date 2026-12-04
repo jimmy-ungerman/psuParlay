@@ -166,11 +166,13 @@ export async function refreshRealSpreads() {
 
     if (!spreadChanged && !totalChanged) continue;
 
+    // COALESCE: a refresh that returns a spread but no totals market must not wipe
+    // the total we already have — a game with no total can't grade an over/under pick.
     await pool.query(
-      `UPDATE games SET home_spread = $1, total = $2, updated_at = CURRENT_TIMESTAMP WHERE id = $3`,
+      `UPDATE games SET home_spread = $1, total = COALESCE($2, total), updated_at = CURRENT_TIMESTAMP WHERE id = $3`,
       [newSpread, newTotal, game.id]
     );
-    console.log(`Odds updated: ${game.home_team} vs ${game.away_team}: spread ${game.home_spread} → ${newSpread}, total ${game.total} → ${newTotal}`);
+    console.log(`Odds updated: ${game.home_team} vs ${game.away_team}: spread ${game.home_spread} → ${newSpread}, total ${game.total} → ${newTotal ?? game.total}`);
     updated++;
   }
 
