@@ -1,4 +1,7 @@
 import axios from 'axios';
+import { weekSaturday } from './weekDates.js';
+
+export { weekSaturday };
 
 const ESPN_BASE = 'https://site.api.espn.com/apis/site/v2/sports/football/college-football';
 
@@ -59,17 +62,6 @@ export function pastWeekRollover(events, now = Date.now()) {
   if (!sat) return false;
   const monday = addDays(sat, 2);
   return now >= etCutoff(monday, WEEK_ROLLOVER_HOUR_ET);
-}
-
-// The college-football "week Saturday" (YYYY-MM-DD, ET) that a kickoff belongs to:
-// Thu–Sat map to that Saturday, Sun/Mon map back to the Saturday just before them.
-export function weekSaturday(commenceTime) {
-  // ET is UTC-4 (EDT) for the whole Sep–Nov season.
-  const et = new Date(new Date(commenceTime).getTime() - 4 * 3600 * 1000);
-  const day = et.getUTCDay(); // 0=Sun … 6=Sat
-  const offset = day === 0 ? -1 : day === 1 ? -2 : 6 - day;
-  et.setUTCDate(et.getUTCDate() + offset);
-  return et.toISOString().slice(0, 10);
 }
 
 // The Saturday most of a week's games belong to (most common; latest on a tie).

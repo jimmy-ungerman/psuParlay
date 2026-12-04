@@ -1,5 +1,6 @@
 import pool from '../db/index.js';
 import { getActiveWeekGames } from './espn.js';
+import { weekSaturday } from './weekDates.js';
 import {
   canAttemptOddsSeed,
   fetchOddsApiGames,
@@ -35,6 +36,25 @@ export async function ensureGamesSeededCached() {
   return seedingPromise;
 }
 
+// ESPN's "week 1" is really two slates: a handful of week-0 games the Saturday
+// before (4–11 in 2022–2026) and the real opening slate (83–96). The real one
+// can land before Sept 1 — Aug 31 in 2024, Aug 30 in 2025, Aug 28 in 2027 — so a
+// date cutoff can't tell them apart. Before Sept 1, keep a Saturday's games only
+// if that slate is big enough to be a full week; from Sept 1 on, keep everything.
+export const MIN_OPENING_SLATE = 20;
+
+export function eligibleSeasonEvents(events, season) {
+  const septFirst = new Date(`${season}-09-01T00:00:00Z`);
+  const slateSize = {};
+  for (const e of events) {
+    const sat = weekSaturday(e.commenceTime);
+    slateSize[sat] = (slateSize[sat] || 0) + 1;
+  }
+  return events.filter(
+    e => new Date(e.commenceTime) >= septFirst || slateSize[weekSaturday(e.commenceTime)] >= MIN_OPENING_SLATE
+  );
+}
+
 export async function ensureGamesSeeded({ fetchRealOdds = true } = {}) {
   const { season, week, events } = await getActiveWeekGames();
   if (events.length === 0) return { season, week };
@@ -45,9 +65,7 @@ export async function ensureGamesSeeded({ fetchRealOdds = true } = {}) {
   );
   const existingIds = new Set(existing.map(r => r.espn_id));
 
-  // Exclude week 0 games — only seed games from September onwards
-  const seasonStart = new Date(`${season}-09-01T00:00:00Z`);
-  const eligibleEvents = events.filter(e => new Date(e.commenceTime) >= seasonStart);
+  const eligibleEvents = eligibleSeasonEvents(events, season);
   const newEvents = eligibleEvents.filter(e => !existingIds.has(e.espnId));
 
   // Backfill conference for any existing games that are missing it
