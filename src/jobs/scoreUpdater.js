@@ -91,9 +91,20 @@ function pickStillOpen(game) {
   return deadline && Date.now() < deadline.getTime();
 }
 
-async function updateScores() {
+// How far back to look for games that still aren't final. The job only runs
+// Saturday 10 AM – Sunday 7 AM ET, so this has to reach last weekend's
+// stragglers (a game finished or fixed after Sunday morning) and midweek games,
+// then give up. Without a limit, a game that never reaches 'complete' (postponed,
+// cancelled, an ESPN glitch) is re-requested — along with its whole week's
+// scoreboard — on every tick, forever.
+const SCORE_POLL_WINDOW_DAYS = 8;
+
+export async function updateScores() {
   const { rows: games } = await pool.query(
-    `SELECT * FROM games WHERE status != 'complete' AND espn_id IS NOT NULL`
+    `SELECT * FROM games
+     WHERE status != 'complete' AND espn_id IS NOT NULL
+       AND datetime(commence_time) >= datetime('now', $1)`,
+    [`-${SCORE_POLL_WINDOW_DAYS} days`]
   );
   if (games.length === 0) return;
 
