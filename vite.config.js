@@ -10,6 +10,11 @@ export default defineConfig({
       '/api': { target: 'http://localhost:3001', changeOrigin: true },
     },
   },
+  // Component tests (server tests under test/ run on node:test)
+  test: {
+    environment: 'jsdom',
+    include: ['client/**/*.test.jsx'],
+  },
   build: {
     outDir: 'dist',
   },
