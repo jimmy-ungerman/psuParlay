@@ -1,0 +1,97 @@
+import { after, before, describe, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { startServer, useTempDb } from './helpers/server.js';
+
+const cleanupDb = useTempDb();
+
+const { default: app } = await import('../src/app.js');
+const { initDb, query } = await import('../src/db/index.js');
+const { signToken } = await import('../src/middleware/auth.js');
+
+let server;
+const cookie = `token=${signToken({ id: 1, username: 'ann', is_admin: 0 })}`;
+
+const get = async (path) => {
+  const res = await fetch(`${server.baseUrl}${path}`, { headers: { Cookie: cookie } });
+  return { status: res.status, type: res.headers.get('content-type'), body: await res.json() };
+};
+
+before(async () => {
+  await initDb();
+  query(`INSERT INTO users (id, username, password_hash, is_admin) VALUES (1, 'ann', 'x', 0), (2, 'bob', 'x', 0)`);
+  server = await startServer(app);
+});
+
+after(async () => {
+  await server.close();
+  cleanupDb();
+});
+
+describe('week-0 cleanup', () => {
+  test('removes August week-0 games but not January bowl games', async () => {
+    query(`INSERT INTO games (espn_id, home_team, away_team, commence_time, week_number, season)
+           VALUES ('wk0', 'A', 'B', '2030-08-20T16:00:00Z', 0, 2030),
+                  ('bowl', 'C', 'D', '2031-01-01T18:00:00Z', 1, 2030),
+                  ('wk1', 'E', 'F', '2030-08-31T16:00:00Z', 1, 2030)`);
+    await initDb();
+    const ids = query('SELECT espn_id FROM games').rows.map(r => r.espn_id).sort();
+    assert.deepEqual(ids, ['bowl', 'wk1']);
+  });
+});
+
+describe('unknown API paths', () => {
+  test('return a JSON 404, not the SPA shell', async () => {
+    const res = await get('/api/definitely-not-a-route');
+    assert.equal(res.status, 404);
+    assert.match(res.type, /application\/json/);
+    assert.equal(res.body.error, 'Not found');
+  });
+});
+
+describe('register', () => {
+  test('usernames are unique ignoring case', async () => {
+    query(`INSERT INTO invites (token, label, created_by) VALUES ('t1', 'x', 1)`);
+    const res = await fetch(`${server.baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'ANN', password: 'secret1', inviteToken: 't1' }),
+    });
+    assert.equal(res.status, 409);
+    // the invite wasn't burned by the rejected attempt
+    assert.equal(query(`SELECT used_by FROM invites WHERE token = 't1'`).rows[0].used_by, null);
+  });
+});
+
+describe('leaderboard history', () => {
+  test('groups one query into weeks, newest first, with parlay results', async () => {
+    const SEASON = 2031;
+    let n = 0;
+    const pick = (userId, week, result, scores) => {
+      n++;
+      query(`INSERT INTO games (espn_id, home_team, away_team, home_spread, total, commence_time, week_number, season, status, home_score, away_score)
+             VALUES ($1, 'H', 'A', -3, 50, '2031-10-04T16:00:00Z', $2, $3, 'complete', $4, $5)`,
+        [`h${n}`, week, SEASON, scores[0], scores[1]]);
+      const { rows } = query('SELECT id FROM games WHERE espn_id = $1', [`h${n}`]);
+      query(`INSERT INTO picks (user_id, game_id, week_number, season, picked_team, result) VALUES ($1,$2,$3,$4,'home',$5)`,
+        [userId, rows[0].id, week, SEASON, result]);
+    };
+    pick(1, 1, 'win', [30, 20]);  pick(2, 1, 'win', [30, 20]);   // wk1 cashed
+    pick(1, 2, 'win', [30, 20]);  pick(2, 2, 'loss', [10, 20]);  // wk2 busted
+
+    const { body } = await get(`/api/leaderboard/history?season=${SEASON}`);
+    assert.deepEqual(body.history.map(w => [w.week_number, w.parlay_result]), [[2, 'loss'], [1, 'win']]);
+    assert.deepEqual(body.history[0].picks.map(p => p.display_name), ['ann', 'bob']);
+    assert.equal(body.history[0].picks[0].current_line, -3);
+  });
+
+  test('picks expose the cover margin, including over/under', async () => {
+    const SEASON = 2031;
+    query(`INSERT INTO games (espn_id, home_team, away_team, home_spread, total, commence_time, week_number, season, status, home_score, away_score)
+           VALUES ('ou', 'H', 'A', -3, 40, '2031-10-11T16:00:00Z', 3, $1, 'complete', 30, 20)`, [SEASON]);
+    const { rows } = query(`SELECT id FROM games WHERE espn_id = 'ou'`);
+    query(`INSERT INTO picks (user_id, game_id, week_number, season, picked_team, result) VALUES (1,$1,3,$2,'over','win')`, [rows[0].id, SEASON]);
+
+    const { body } = await get(`/api/picks?week=3&season=${SEASON}`);
+    assert.equal(body.picks[0].margin, 10); // 50 combined vs a 40 line
+  });
+});

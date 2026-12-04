@@ -69,9 +69,10 @@ export async function initDb() {
   // real score we don't want to blank on every restart (the slip shows it live).
   db.exec(`UPDATE games SET home_score = NULL, away_score = NULL WHERE status = 'scheduled'`);
 
-  // Remove true week 0 games (before Aug 25 — week 1 can start as early as Aug 28)
-  db.exec(`DELETE FROM picks WHERE game_id IN (SELECT id FROM games WHERE strftime('%m-%d', commence_time) < '08-25')`);
-  db.exec(`DELETE FROM games WHERE strftime('%m-%d', commence_time) < '08-25'`);
+  // Remove true week 0 games (Aug 1–24 — week 1 can start as early as Aug 28).
+  // Bounded below by Aug 1 so January bowl/playoff games aren't swept up too.
+  db.exec(`DELETE FROM picks WHERE game_id IN (SELECT id FROM games WHERE strftime('%m-%d', commence_time) BETWEEN '08-01' AND '08-24')`);
+  db.exec(`DELETE FROM games WHERE strftime('%m-%d', commence_time) BETWEEN '08-01' AND '08-24'`);
 
   // Migration: historical_picks table
   const tables = db.prepare(`SELECT name FROM sqlite_master WHERE type='table' AND name='historical_picks'`).all();

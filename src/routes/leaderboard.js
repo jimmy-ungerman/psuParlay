@@ -200,57 +200,57 @@ router.get('/history', requireAuth, async (req, res) => {
     const seasonParam = req.query.season || CURRENT_SEASON;
     const season = parseInt(seasonParam);
 
+    // One query for the whole season, bucketed by week (newest first).
+    const byWeek = (rows) => {
+      const weeks = new Map();
+      for (const r of rows) {
+        if (!weeks.has(r.week_number)) weeks.set(r.week_number, []);
+        weeks.get(r.week_number).push(r);
+      }
+      return [...weeks.entries()];
+    };
+
     if (season < CURRENT_SEASON) {
       // Historical: return simplified weeks from historical_picks
-      const { rows: weekRows } = await pool.query(
-        'SELECT DISTINCT week_number FROM historical_picks WHERE season = $1 ORDER BY week_number DESC',
+      const { rows } = await pool.query(
+        `SELECT hp.week_number, hp.display_name, hp.result, hp.spread_value, hp.picked_team, hp.canonical_team,
+                g.home_team, g.away_team, g.home_abbr, g.away_abbr,
+                g.home_score, g.away_score, g.home_spread, g.status as game_status
+         FROM historical_picks hp
+         LEFT JOIN games g ON hp.game_id = g.id
+         WHERE hp.season = $1
+         ORDER BY hp.week_number DESC, hp.display_name`,
         [season]
       );
 
-      const history = await Promise.all(weekRows.map(async ({ week_number }) => {
-        const { rows: picks } = await pool.query(
-          `SELECT hp.display_name, hp.result, hp.spread_value, hp.picked_team, hp.canonical_team,
-                  g.home_team, g.away_team, g.home_abbr, g.away_abbr,
-                  g.home_score, g.away_score, g.home_spread, g.status as game_status
-           FROM historical_picks hp
-           LEFT JOIN games g ON hp.game_id = g.id
-           WHERE hp.season = $1 AND hp.week_number = $2
-           ORDER BY hp.display_name`,
-          [season, week_number]
-        );
-
+      const history = byWeek(rows).map(([week_number, picks]) => {
         const wins = picks.filter(p => p.result === 'win').length;
         const losses = picks.filter(p => p.result === 'loss').length;
         const parlayResult = losses > 0 ? 'loss' : wins === picks.length ? 'win' : 'push';
 
         return { week_number, season, picks, parlay_result: parlayResult, is_historical: true };
-      }));
+      });
 
       return res.json({ history });
     }
 
     // Current season
-    const { rows: weeks } = await pool.query(
-      'SELECT DISTINCT week_number, season FROM picks WHERE season = $1 ORDER BY week_number DESC',
+    const { rows } = await pool.query(
+      `SELECT p.*, u.username as display_name,
+              g.home_team, g.away_team, g.home_score, g.away_score, g.home_spread, g.total,
+              g.status as game_status
+       FROM picks p
+       JOIN users u ON p.user_id = u.id
+       JOIN games g ON p.game_id = g.id
+       WHERE p.season = $1
+       ORDER BY p.week_number DESC, u.username`,
       [season]
     );
+    for (const pick of rows) {
+      pick.current_line = currentLine(pick, pick);
+    }
 
-    const history = await Promise.all(weeks.map(async ({ week_number, season }) => {
-      const { rows: picks } = await pool.query(
-        `SELECT p.*, u.username as display_name,
-                g.home_team, g.away_team, g.home_score, g.away_score, g.home_spread, g.total,
-                g.status as game_status
-         FROM picks p
-         JOIN users u ON p.user_id = u.id
-         JOIN games g ON p.game_id = g.id
-         WHERE p.week_number = $1 AND p.season = $2
-         ORDER BY u.username`,
-        [week_number, season]
-      );
-      for (const pick of picks) {
-        pick.current_line = currentLine(pick, pick);
-      }
-
+    const history = byWeek(rows).map(([week_number, picks]) => {
       const settled = picks.filter(p => p.result !== 'pending');
       const wins = picks.filter(p => p.result === 'win').length;
       const parlayResult =
@@ -260,7 +260,7 @@ router.get('/history', requireAuth, async (req, res) => {
         : 'push';
 
       return { week_number, season, picks, parlay_result: parlayResult, is_historical: false };
-    }));
+    });
 
     res.json({ history });
   } catch (err) {

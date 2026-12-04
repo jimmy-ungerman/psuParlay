@@ -8,17 +8,14 @@ export default function WeekRecap({ picks, allTimeRecord }) {
   const parlayWon = losses === 0 && wins === picks.length;
   const parlayLost = losses > 0;
 
-  // MVP: pick with the most comfortable cover margin, graded off the same
-  // line the backend used (fluid until the pick deadline, frozen after).
-  function coverMargin(pick) {
-    if (pick.home_score == null || pick.away_score == null) return 0;
-    if (pick.picked_team === 'over' || pick.picked_team === 'under') return 0;
-    const line = parseFloat(pick.current_line ?? 0);
-    const pickedMargin = pick.picked_team === 'home'
-      ? parseInt(pick.home_score) - parseInt(pick.away_score)
-      : parseInt(pick.away_score) - parseInt(pick.home_score);
-    return pickedMargin + line;
-  }
+  // MVP: pick with the most comfortable cover margin — the server's margin, graded
+  // off the same line as the result (null until the game is scored).
+  const coverMargin = (pick) => pick.margin ?? 0;
+  const pickLabel = (pick) => (
+    pick.picked_team === 'over' ? 'Over'
+    : pick.picked_team === 'under' ? 'Under'
+    : pick.picked_team === 'home' ? pick.home_team : pick.away_team
+  );
 
   const settled  = picks.filter(p => p.result !== 'pending');
   const winners  = settled.filter(p => p.result === 'win').sort((a, b) => coverMargin(b) - coverMargin(a));
@@ -45,7 +42,7 @@ export default function WeekRecap({ picks, allTimeRecord }) {
           <div className="flex items-center gap-2">
             <span className="eyebrow !text-cash">MVP</span>
             <span>
-              {mvp.display_name} — {mvp.picked_team === 'home' ? mvp.home_team : mvp.away_team}
+              {mvp.display_name} — {pickLabel(mvp)}
               {coverMargin(mvp) > 0 && (
                 <span className="text-chalk-faint text-xs ml-1">covered by {coverMargin(mvp).toFixed(1)}</span>
               )}
@@ -56,7 +53,7 @@ export default function WeekRecap({ picks, allTimeRecord }) {
           <div className="flex items-center gap-2">
             <span className="eyebrow !text-bust">Killed it</span>
             <span>
-              {crusher.display_name} — {crusher.picked_team === 'home' ? crusher.home_team : crusher.away_team}
+              {crusher.display_name} — {pickLabel(crusher)}
             </span>
           </div>
         )}

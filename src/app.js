@@ -49,6 +49,9 @@ app.get('/metrics', async (_req, res) => {
   res.send(await registry.metrics());
 });
 
+// Unknown API paths get a JSON 404, not the SPA shell below (the client parses JSON)
+app.use('/api', (_req, res) => res.status(404).json({ error: 'Not found' }));
+
 // Serve the built frontend
 const distDir = join(__dirname, '../dist');
 app.use(express.static(distDir));
