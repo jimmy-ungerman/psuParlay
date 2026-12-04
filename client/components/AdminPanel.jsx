@@ -65,7 +65,7 @@ export default function AdminPanel() {
       } catch (err) {
         // Unsettled picks — let the admin decide whether to close over them.
         if (!/unsettled/.test(err.message)) throw err;
-        if (!confirm(`${err.message}. Close the season anyway? Those picks won't count.`)) return;
+        if (!confirm(`${err.message}. Close the season anyway? They're left out of the standings and recap for now, but they still get graded as games finish and will count then — the champion can still change.`)) return;
         await api.closeSeason(season, true);
       }
       setSeasonStatus(await api.getSeasonStatus(season));

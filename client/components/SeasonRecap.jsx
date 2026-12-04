@@ -154,7 +154,8 @@ export default function SeasonRecap({ season, onClose }) {
   const slides = recap ? buildSlides(recap, user) : [];
   const last = slides.length - 1;
 
-  const next = useCallback(() => setIdx(i => Math.min(i + 1, last)), [last]);
+  // No slides yet (still loading) means nothing to advance to — stay at 0.
+  const next = useCallback(() => setIdx(i => (last < 0 ? i : Math.min(i + 1, last))), [last]);
   const prev = useCallback(() => setIdx(i => Math.max(i - 1, 0)), []);
 
   useEffect(() => {
@@ -178,7 +179,7 @@ export default function SeasonRecap({ season, onClose }) {
           </div>
         ) : !recap ? (
           <div className="wrapped-slide"><p className="text-chalk-faint">Loading recap…</p></div>
-        ) : slides.length === 0 ? (
+        ) : !slide ? (
           <div className="wrapped-slide"><p className="text-chalk-faint">Nothing to recap — no settled picks yet.</p></div>
         ) : (
           <>
