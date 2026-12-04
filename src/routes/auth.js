@@ -134,12 +134,24 @@ router.post('/register', async (req, res) => {
     );
     const user = users[0];
 
-    // Mark invite as used
     if (!isFirstUser) {
-      await pool.query(
-        'UPDATE invites SET used_by = $1, used_at = CURRENT_TIMESTAMP WHERE token = $2',
-        [user.id, inviteToken]
-      );
+      // Claim the invite with one conditional UPDATE. The check above is only a
+      // fast failure: bcrypt.hash yielded, so a concurrent request may have used
+      // the invite since. Whoever's UPDATE matches a row wins; the other backs out.
+      let claimed;
+      try {
+        ({ rows: claimed } = await pool.query(
+          'UPDATE invites SET used_by = $1, used_at = CURRENT_TIMESTAMP WHERE token = $2 AND used_by IS NULL RETURNING id',
+          [user.id, inviteToken]
+        ));
+      } catch (err) {
+        await pool.query('DELETE FROM users WHERE id = $1', [user.id]);
+        throw err;
+      }
+      if (claimed.length === 0) {
+        await pool.query('DELETE FROM users WHERE id = $1', [user.id]);
+        return res.status(400).json({ error: 'Invalid or already used invite link' });
+      }
     }
 
     setAuthCookie(res, signToken(user));
