@@ -1,8 +1,9 @@
 import { useState, useEffect } from 'react';
 import { api } from '../api/index.js';
+import { currentSeason } from '../utils/season.js';
 import PickDetail from './PickDetail.jsx';
 
-const CURRENT_YEAR = new Date().getFullYear();
+const CURRENT_YEAR = currentSeason();
 
 export default function History() {
   const [history, setHistory] = useState([]);

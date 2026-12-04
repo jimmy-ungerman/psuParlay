@@ -3,6 +3,7 @@ import pool from '../db/index.js';
 import { requireAuth } from '../middleware/auth.js';
 import { getPickDeadline, currentLine } from '../services/results.js';
 import { ensureGamesSeededCached } from '../services/schedule.js';
+import { getClosure } from '../services/seasonRecap.js';
 const router = Router();
 
 // GET /api/picks?week=&season=
@@ -72,6 +73,10 @@ router.post('/', requireAuth, async (req, res) => {
     const { rows: gameRows } = await pool.query('SELECT * FROM games WHERE id = $1', [gameId]);
     if (gameRows.length === 0) return res.status(404).json({ error: 'Game not found' });
     const game = gameRows[0];
+
+    if (await getClosure(game.season)) {
+      return res.status(400).json({ error: `The ${game.season} season is closed — no more picks` });
+    }
 
     if (new Date() >= getPickDeadline(game.commence_time)) {
       return res.status(400).json({ error: 'Pick deadline has passed — picks lock at 11:30 AM ET Saturday' });

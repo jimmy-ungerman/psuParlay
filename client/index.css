@@ -716,3 +716,110 @@
   scrollbar-width: thin;
   scrollbar-color: var(--color-line) transparent;
 }
+
+/* ---- season recap ("wrapped") --------------------------------------- */
+@layer components {
+  .wrapped {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    display: flex;
+    justify-content: center;
+    background: var(--color-navy-sink);
+  }
+  .wrapped-stage {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    max-width: 30rem;
+    height: 100%;
+    overflow: hidden;
+    background: linear-gradient(
+      165deg,
+      color-mix(in srgb, var(--tint, var(--color-cash)) 52%, var(--color-navy)) 0%,
+      var(--color-navy) 62%,
+      var(--color-navy-sink) 100%
+    );
+    transition: background 0.4s;
+  }
+  .wrapped-bars {
+    display: flex;
+    gap: 0.25rem;
+    padding: 0.75rem 0.9rem 0;
+  }
+  .wrapped-bars i {
+    flex: 1;
+    height: 3px;
+    border-radius: 2px;
+    background: color-mix(in srgb, var(--color-chalk) 22%, transparent);
+  }
+  .wrapped-bars i.is-done {
+    background: var(--color-chalk);
+  }
+  .wrapped-slide {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 0.9rem;
+    padding: 1.5rem 1.6rem 3rem;
+    min-height: 0;
+    overflow-y: auto;
+  }
+  .wrapped-big {
+    font-family: var(--font-display);
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    line-height: 0.92;
+    color: var(--color-chalk);
+    overflow-wrap: anywhere;
+  }
+  .wrapped-zone {
+    position: absolute;
+    top: 2.2rem;
+    bottom: 0;
+    border: 0;
+    background: none;
+    cursor: pointer;
+  }
+  .wrapped-zone.prev {
+    left: 0;
+    width: 30%;
+  }
+  .wrapped-zone.next {
+    right: 0;
+    width: 70%;
+  }
+  .wrapped-chip {
+    align-self: flex-start;
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    letter-spacing: 0.06em;
+    padding: 0.3rem 0.65rem;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--color-chalk) 12%, transparent);
+    color: var(--color-chalk);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .wrapped-slide > * {
+      animation: wrapped-rise 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+    }
+    .wrapped-slide > *:nth-child(2) { animation-delay: 0.08s; }
+    .wrapped-slide > *:nth-child(3) { animation-delay: 0.18s; }
+    .wrapped-slide > *:nth-child(4) { animation-delay: 0.3s; }
+    .wrapped-slide > *:nth-child(5) { animation-delay: 0.42s; }
+    .wrapped-slide > *:nth-child(n + 6) { animation-delay: 0.54s; }
+  }
+  @keyframes wrapped-rise {
+    from {
+      opacity: 0;
+      transform: translateY(14px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+}
