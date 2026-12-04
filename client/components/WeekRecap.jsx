@@ -8,19 +8,15 @@ export default function WeekRecap({ picks, allTimeRecord }) {
   const parlayWon = losses === 0 && wins === picks.length;
   const parlayLost = losses > 0;
 
-  // MVP: pick with the most comfortable cover margin — the server's margin, graded
-  // off the same line as the result (null until the game is scored).
-  const coverMargin = (pick) => pick.margin ?? 0;
+  // MVP and biggest miss come from the server (same rule as the History badges).
   const pickLabel = (pick) => (
     pick.picked_team === 'over' ? 'Over'
     : pick.picked_team === 'under' ? 'Under'
     : pick.picked_team === 'home' ? pick.home_team : pick.away_team
   );
-
-  const settled  = picks.filter(p => p.result !== 'pending');
-  const winners  = settled.filter(p => p.result === 'win').sort((a, b) => coverMargin(b) - coverMargin(a));
-  const crusher  = settled.find(p => p.result === 'loss');
-  const mvp      = winners[0];
+  const mvp = picks.find(p => p.badge === 'mvp');
+  const crusher = picks.find(p => p.badge === 'miss');
+  const marginOf = (pick) => Math.round(Math.abs(pick.margin) * 10) / 10;
 
   const { wins: atW, losses: atL, pushes: atP } = allTimeRecord || {};
   const atRecord = allTimeRecord ? `${atW}–${atL}${atP ? `–${atP}` : ''} all time` : null;
@@ -43,17 +39,16 @@ export default function WeekRecap({ picks, allTimeRecord }) {
             <span className="eyebrow !text-cash">MVP</span>
             <span>
               {mvp.display_name} — {pickLabel(mvp)}
-              {coverMargin(mvp) > 0 && (
-                <span className="text-chalk-faint text-xs ml-1">covered by {coverMargin(mvp).toFixed(1)}</span>
-              )}
+              <span className="text-chalk-faint text-xs ml-1">covered by {marginOf(mvp).toFixed(1)}</span>
             </span>
           </div>
         )}
         {crusher && (
           <div className="flex items-center gap-2">
-            <span className="eyebrow !text-bust">Killed it</span>
+            <span className="eyebrow !text-bust">Biggest miss</span>
             <span>
               {crusher.display_name} — {pickLabel(crusher)}
+              <span className="text-chalk-faint text-xs ml-1">missed by {marginOf(crusher).toFixed(1)}</span>
             </span>
           </div>
         )}

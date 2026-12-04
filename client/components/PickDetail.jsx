@@ -13,6 +13,20 @@ export function ResultChip({ result }) {
   return <span className={`streak-chip ${map[result] || ''}`}>{label}</span>;
 }
 
+const BADGES = {
+  mvp: { label: 'MVP', cls: 'up', title: "The week's biggest cover" },
+  miss: { label: 'Biggest miss', cls: 'down', title: "The week's biggest miss" },
+};
+
+// "covered by 3.5" / "missed by 0.5" / "push"; nothing until the pick settles.
+export function marginText(pick) {
+  if (pick.result === 'push') return 'push';
+  if (pick.margin === null || pick.margin === undefined) return null;
+  if (pick.result !== 'win' && pick.result !== 'loss') return null;
+  const n = Math.round(Math.abs(pick.margin) * 10) / 10;
+  return `${pick.result === 'win' ? 'covered' : 'missed'} by ${n}`;
+}
+
 // One pick row: title line, matchup/line, final score, and result chip.
 // `title` defaults to the picker's name (History); the per-player view passes the week instead.
 export default function PickDetail({ pick, isHistorical, title = pick.display_name }) {
@@ -60,14 +74,23 @@ export default function PickDetail({ pick, isHistorical, title = pick.display_na
     }
   }
 
+  const badge = BADGES[pick.badge];
+  const margin = marginText(pick);
+
   return (
     <div className="px-4 py-3 flex items-center justify-between gap-3">
       <div className="min-w-0">
-        <p className="font-medium text-sm text-chalk">{title}</p>
+        <p className="font-medium text-sm text-chalk flex items-center gap-2">
+          {title}
+          {badge && <span className={`streak-chip ${badge.cls}`} title={badge.title}>{badge.label}</span>}
+        </p>
         <p className="text-xs text-chalk-dim mt-0.5 font-mono">{description}</p>
         {final && <p className="text-xs text-chalk-faint mt-0.5 font-mono">{final}</p>}
       </div>
-      <ResultChip result={pick.result} />
+      <div className="flex flex-col items-end gap-1 flex-shrink-0">
+        <ResultChip result={pick.result} />
+        {margin && <span className="font-mono text-[0.62rem] text-chalk-faint">{margin}</span>}
+      </div>
     </div>
   );
 }

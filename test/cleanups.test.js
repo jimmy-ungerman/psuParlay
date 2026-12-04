@@ -82,6 +82,11 @@ describe('leaderboard history', () => {
     assert.deepEqual(body.history.map(w => [w.week_number, w.parlay_result]), [[2, 'loss'], [1, 'win']]);
     assert.deepEqual(body.history[0].picks.map(p => p.display_name), ['ann', 'bob']);
     assert.equal(body.history[0].picks[0].current_line, -3);
+
+    // margin + badges: wk2 ann covered by 7, bob missed by 13 -> MVP / biggest miss
+    assert.deepEqual(body.history[0].picks.map(p => [p.margin, p.badge]), [[7, 'mvp'], [-13, 'miss']]);
+    // wk1: both covered by 7 — tied for MVP
+    assert.deepEqual(body.history[1].picks.map(p => p.badge), ['mvp', 'mvp']);
   });
 
   test('picks expose the cover margin, including over/under', async () => {
@@ -93,5 +98,6 @@ describe('leaderboard history', () => {
 
     const { body } = await get(`/api/picks?week=3&season=${SEASON}`);
     assert.equal(body.picks[0].margin, 10); // 50 combined vs a 40 line
+    assert.equal(body.picks[0].badge, null); // a week of one pick has no badges
   });
 });

@@ -4,6 +4,7 @@ import { requireAuth } from '../middleware/auth.js';
 import { getPickDeadline, currentLine, coverMargin } from '../services/results.js';
 import { ensureGamesSeededCached } from '../services/schedule.js';
 import { getClosure } from '../services/seasonRecap.js';
+import { applyWeekBadges } from '../services/weekBadges.js';
 const router = Router();
 
 // GET /api/picks?week=&season=
@@ -52,6 +53,7 @@ router.get('/', requireAuth, async (req, res) => {
       pick.current_line = currentLine(pick, pick);
       pick.margin = coverMargin(pick, pick);
     }
+    applyWeekBadges(picks);
 
     res.json({ picks, week: parseInt(week), season: parseInt(season) });
   } catch (err) {

@@ -3,6 +3,7 @@ import pool from '../db/index.js';
 import { requireAuth } from '../middleware/auth.js';
 import { coverMargin, currentLine } from '../services/results.js';
 import { byStandings, round1 } from '../services/standings.js';
+import { applyWeekBadges } from '../services/weekBadges.js';
 
 import { currentSeason } from '../services/season.js';
 
@@ -224,6 +225,9 @@ router.get('/history', requireAuth, async (req, res) => {
       );
 
       const history = byWeek(rows).map(([week_number, picks]) => {
+        // historical spread_value is the cover margin, same scale as live
+        for (const p of picks) p.margin = p.spread_value;
+        applyWeekBadges(picks);
         const wins = picks.filter(p => p.result === 'win').length;
         const losses = picks.filter(p => p.result === 'loss').length;
         const parlayResult = losses > 0 ? 'loss' : wins === picks.length ? 'win' : 'push';
@@ -248,9 +252,11 @@ router.get('/history', requireAuth, async (req, res) => {
     );
     for (const pick of rows) {
       pick.current_line = currentLine(pick, pick);
+      pick.margin = coverMargin(pick, pick);
     }
 
     const history = byWeek(rows).map(([week_number, picks]) => {
+      applyWeekBadges(picks);
       const settled = picks.filter(p => p.result !== 'pending');
       const wins = picks.filter(p => p.result === 'win').length;
       const parlayResult =
