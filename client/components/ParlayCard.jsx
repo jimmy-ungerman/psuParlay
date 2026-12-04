@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext.jsx';
 import ReactionBar from './ReactionBar.jsx';
 import TrashTalk from './TrashTalk.jsx';
 import WeekRecap from './WeekRecap.jsx';
+import { statusNoteLabel } from '../utils/gameStatus.js';
 
 function formatSpread(spread) {
   if (spread === null || spread === undefined || spread === '') return '';
@@ -34,13 +35,16 @@ function getConsensusResult(game, psuSpread) {
 
 // One printed line on the slip: name + line up top, and the matchup underneath —
 // the opponent and kickoff before the game, the score once it's on.
-function Leg({ who, bet, result, gameStatus, detail }) {
+function Leg({ who, bet, result, gameStatus, statusNote, detail }) {
   const live = result === 'pending' && gameStatus === 'in_progress';
+  const noteLabel = result === 'pending' ? statusNoteLabel(statusNote) : null;
 
   let mark = null;
   if (result === 'win') mark = <span className="mark w">W</span>;
   else if (result === 'loss') mark = <span className="mark l">L</span>;
   else if (result === 'push') mark = <span className="mark">P</span>;
+  // Delayed / postponed: say so (no pulsing dot — the game isn't being played right now).
+  else if (noteLabel) mark = <span className="mark live">{noteLabel}</span>;
   else if (live) mark = <span className="mark live"><span className="dot pulse-dot" />Live</span>;
 
   return (
@@ -62,6 +66,7 @@ function legDetail(g, pickedSide, isTotal) {
   // Pick rows expose the game's status as `game_status`; the consensus leg
   // passes a raw game object with `status`.
   const status = g.status ?? g.game_status;
+  const noteLabel = statusNoteLabel(g.status_note ?? g.game_status_note);
   const hasScore = home_score != null && away_score != null;
 
   let matchup;
@@ -77,7 +82,11 @@ function legDetail(g, pickedSide, isTotal) {
     return <>{matchup} · Final <b>{away_abbr} {away_score}–{home_score} {home_abbr}</b>{pts}</>;
   }
   if (status === 'in_progress' && hasScore) {
-    return <>{matchup} · <span className="q">Live</span> <b>{away_abbr} {away_score}–{home_score} {home_abbr}</b></>;
+    // A delayed/postponed game that had started keeps its score on the slip.
+    return <>{matchup} · <span className="q">{noteLabel ?? 'Live'}</span> <b>{away_abbr} {away_score}–{home_score} {home_abbr}</b></>;
+  }
+  if (noteLabel) {
+    return <>{matchup} · <span className="q">{noteLabel}</span></>;
   }
   const when = commence_time
     ? new Date(commence_time).toLocaleDateString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' })
@@ -249,6 +258,7 @@ export default function ParlayCard() {
                     bet={`Penn State ${formatSpread(leg.psuSpread)}`}
                     result={leg.result}
                     gameStatus={g?.status}
+                    statusNote={g?.status_note}
                     detail={legDetail(g, psuIsHome ? 'home' : 'away', false)}
                   />
                 );
@@ -268,6 +278,7 @@ export default function ParlayCard() {
                   bet={bet}
                   result={leg.result}
                   gameStatus={leg.game_status}
+                  statusNote={leg.game_status_note}
                   detail={legDetail(leg, isTotal ? null : leg.picked_team, isTotal)}
                 />
               );

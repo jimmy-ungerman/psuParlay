@@ -58,6 +58,11 @@ export async function initDb() {
   if (!cols.some(c => c.name === 'low_confidence')) {
     db.exec(`ALTER TABLE games ADD COLUMN low_confidence INTEGER DEFAULT 0`);
   }
+  // 'postponed' | 'delayed' | 'suspended' | 'canceled' — a delay layered on the
+  // lifecycle status (see services/gameState.js); NULL for a normal game.
+  if (!cols.some(c => c.name === 'status_note')) {
+    db.exec(`ALTER TABLE games ADD COLUMN status_note TEXT`);
+  }
 
   // Migration: pick trash talk note
   const pickCols = db.prepare(`PRAGMA table_info(picks)`).all();

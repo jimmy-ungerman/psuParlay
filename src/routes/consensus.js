@@ -13,7 +13,7 @@ router.get('/', requireAuth, async (req, res) => {
   try {
     const { rows: games } = await pool.query(
       `SELECT id, home_team, away_team, home_spread, home_abbr, away_abbr,
-              commence_time, status, home_score, away_score
+              commence_time, status, status_note, home_score, away_score
        FROM games
        WHERE week_number = $1 AND season = $2
          AND (home_team LIKE '%Penn State%' OR away_team LIKE '%Penn State%')

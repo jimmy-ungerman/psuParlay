@@ -1,0 +1,73 @@
+import { after, beforeEach, mock, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { useTempDb } from './helpers/server.js';
+
+const cleanupDb = useTempDb();
+
+let espn = [];
+const fetchLiveScores = mock.fn(async () => espn);
+mock.module('../src/services/espn.js', {
+  namedExports: { getActiveWeekGames: async () => ({ season: 2099, week: 1, events: [] }), fetchLiveScores },
+});
+
+// Drive the real score job through the cron seam: capture the callback that
+// startScoreUpdater registers for the Saturday score run, then call it.
+const jobs = {};
+mock.module('node-cron', { namedExports: { schedule: (expr, fn) => { jobs[expr] = fn; } } });
+
+const { initDb, query } = await import('../src/db/index.js');
+const { startScoreUpdater } = await import('../src/jobs/scoreUpdater.js');
+startScoreUpdater();
+const updateScores = () => jobs['*/5 10-23 * * 6']();
+
+await initDb();
+after(() => cleanupDb());
+
+const kickoff = new Date(Date.now() - 3600 * 1000).toISOString().replace(/:\d\d\.\d{3}Z$/, 'Z');
+const read = () => ({ ...query('SELECT status, status_note, home_score, away_score FROM games WHERE espn_id = $1', ['g1']).rows[0] });
+const live = (over) => ({ espnId: 'g1', status: 'in_progress', statusNote: null, homeScore: null, awayScore: null, ...over });
+const tick = async (event) => { espn = [event]; await updateScores(); return read(); };
+
+beforeEach(() => {
+  query('DELETE FROM picks'); query('DELETE FROM games'); query('DELETE FROM users');
+  query(`INSERT INTO users (id, username, password_hash) VALUES (1, 'ann', 'x')`);
+  query(`INSERT INTO games (id, espn_id, home_team, away_team, home_spread, total, commence_time, week_number, season, status)
+         VALUES (1, 'g1', 'Ohio State Buckeyes', 'Michigan Wolverines', -3, 50, $1, 5, 2099, 'scheduled')`, [kickoff]);
+  query(`INSERT INTO picks (user_id, game_id, week_number, season, picked_team) VALUES (1, 1, 5, 2099, 'home')`);
+});
+
+test('a rain delay mid-game keeps the game live with its score, and play resumes cleanly', async () => {
+  assert.deepEqual(await tick(live({ homeScore: 7, awayScore: 3 })),
+    { status: 'in_progress', status_note: null, home_score: 7, away_score: 3 });
+
+  // ESPN flips to POSTPONED (with the score, then without it, then blanked to 0-0)
+  const held = { status: 'in_progress', status_note: 'postponed', home_score: 7, away_score: 3 };
+  assert.deepEqual(await tick(live({ status: 'scheduled', statusNote: 'postponed', homeScore: 7, awayScore: 3 })), held);
+  assert.deepEqual(await tick(live({ status: 'scheduled', statusNote: 'postponed' })), held);
+  assert.deepEqual(await tick(live({ status: 'scheduled', statusNote: 'postponed', homeScore: 0, awayScore: 0 })), held);
+
+  assert.deepEqual(await tick(live({ homeScore: 14, awayScore: 3 })),
+    { status: 'in_progress', status_note: null, home_score: 14, away_score: 3 });
+});
+
+test('the pick is still graded when a delayed game finishes', async () => {
+  await tick(live({ homeScore: 7, awayScore: 3 }));
+  await tick(live({ status: 'scheduled', statusNote: 'delayed', homeScore: 7, awayScore: 3 }));
+  await tick(live({ status: 'complete', homeScore: 31, awayScore: 10 }));
+
+  assert.deepEqual(read(), { status: 'complete', status_note: null, home_score: 31, away_score: 10 });
+  // Ohio State -3 won by 21
+  assert.equal(query('SELECT result FROM picks WHERE user_id = 1').rows[0].result, 'win');
+});
+
+test('a game postponed before kickoff stays scheduled, labelled, with no score', async () => {
+  assert.deepEqual(await tick(live({ status: 'scheduled', statusNote: 'postponed', homeScore: 0, awayScore: 0 })),
+    { status: 'scheduled', status_note: 'postponed', home_score: null, away_score: null });
+});
+
+test('a restart does not wipe a delayed live game (startup clears scores only on scheduled games)', async () => {
+  await tick(live({ homeScore: 7, awayScore: 3 }));
+  await tick(live({ status: 'scheduled', statusNote: 'postponed', homeScore: 7, awayScore: 3 }));
+  await initDb(); // the same startup cleanup a pod restart runs
+  assert.deepEqual(read(), { status: 'in_progress', status_note: 'postponed', home_score: 7, away_score: 3 });
+});

@@ -4,6 +4,7 @@ import { fetchLiveScores } from '../services/espn.js';
 import { calculateResult, getPickDeadline } from '../services/results.js';
 import { fetchOddsApiGames, fluctuateSpread, isMockMode, teamsMatch } from '../services/odds.js';
 import { ensureGamesSeeded } from '../services/schedule.js';
+import { nextGameState } from '../services/gameState.js';
 import { recordJobFailure, recordJobSuccess } from '../services/healthState.js';
 // Saturday 10 AM ET through Sunday 7 AM ET: update scores and resolve picks
 // every 5 min (keeps the slip's live scores current). Games are Saturday-only
@@ -115,15 +116,17 @@ async function updateScores() {
       continue;
     }
 
+    // A delay/postponement keeps a started game live with its last score (see gameState.js).
+    const next = nextGameState(game, live);
     await pool.query(
-      `UPDATE games SET status = $1, home_score = $2, away_score = $3, updated_at = CURRENT_TIMESTAMP WHERE id = $4`,
-      [live.status, live.homeScore, live.awayScore, game.id]
+      `UPDATE games SET status = $1, status_note = $2, home_score = $3, away_score = $4, updated_at = CURRENT_TIMESTAMP WHERE id = $5`,
+      [next.status, next.statusNote, next.homeScore, next.awayScore, game.id]
     );
 
     const wasScheduled = game.status === 'scheduled';
-    const updatedGame = { ...game, status: live.status, home_score: live.homeScore, away_score: live.awayScore };
+    const updatedGame = { ...game, status: next.status, home_score: next.homeScore, away_score: next.awayScore };
 
-    if (live.status === 'complete') {
+    if (next.status === 'complete') {
       await resolvePicksForGame(updatedGame);
     }
   }

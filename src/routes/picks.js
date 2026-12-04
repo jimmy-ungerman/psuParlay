@@ -32,7 +32,7 @@ router.get('/', requireAuth, async (req, res) => {
          p.*,
          u.username as display_name,
          g.home_team, g.away_team, g.home_abbr, g.away_abbr,
-         g.commence_time, g.status as game_status,
+         g.commence_time, g.status as game_status, g.status_note as game_status_note,
          g.home_score, g.away_score,
          g.home_spread, g.total
        FROM picks p

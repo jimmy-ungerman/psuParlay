@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo } from 'react';
 import { api } from '../api/index.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import SeasonRecap from './SeasonRecap.jsx';
+import { statusNoteLabel } from '../utils/gameStatus.js';
 import { matchesSearch, CONF_ORDER, getConference } from '../utils/conferences.js';
 
 function formatSpread(spread) {
@@ -407,9 +408,12 @@ export default function WeekPicker() {
                     ? `${takenBy}'s pick`
                     : game.status === 'complete'
                       ? `Final · ${game.home_abbr} ${game.home_score}–${game.away_score} ${game.away_abbr}`
-                      : game.status === 'in_progress'
-                        ? 'Live'
-                        : locked ? 'Locked' : ''}
+                      : statusNoteLabel(game.status_note)
+                        // a delayed game that had started keeps its score
+                        ? `${statusNoteLabel(game.status_note)}${game.status === 'in_progress' && game.home_score != null ? ` · ${game.home_abbr} ${game.home_score}–${game.away_score} ${game.away_abbr}` : ''}`
+                        : game.status === 'in_progress'
+                          ? 'Live'
+                          : locked ? 'Locked' : ''}
                 </span>
               </div>
 
