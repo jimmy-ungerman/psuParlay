@@ -7,6 +7,7 @@ const cleanupDb = useTempDb();
 const { default: app } = await import('../src/app.js');
 const { initDb, query } = await import('../src/db/index.js');
 const { signToken } = await import('../src/middleware/auth.js');
+const { default: bcrypt } = await import('bcryptjs');
 
 let server;
 const cookie = `token=${signToken({ id: 1, username: 'ann', is_admin: 0 })}`;
@@ -59,6 +60,30 @@ describe('register', () => {
     assert.equal(res.status, 409);
     // the invite wasn't burned by the rejected attempt
     assert.equal(query(`SELECT used_by FROM invites WHERE token = 't1'`).rows[0].used_by, null);
+  });
+});
+
+describe('case-insensitive usernames', () => {
+  const post = (path, body) => fetch(`${server.baseUrl}${path}`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  });
+
+  test('login ignores case and returns the stored username', async () => {
+    query(`INSERT INTO users (id, username, password_hash) VALUES (3, 'Casey', $1)`, [await bcrypt.hash('secret1', 4)]);
+    const res = await post('/api/auth/login', { username: 'cASEY', password: 'secret1' });
+    assert.equal(res.status, 200);
+    assert.equal((await res.json()).user.username, 'Casey');
+  });
+
+  test('the database refuses a case-colliding name, so a registration race is a clean 409', async () => {
+    assert.throws(() => query(`INSERT INTO users (username, password_hash) VALUES ('CASEY', 'x')`), /UNIQUE/);
+
+    query(`INSERT INTO invites (token, label, created_by) VALUES ('r1', 'x', 1), ('r2', 'x', 1)`);
+    const statuses = (await Promise.all([
+      post('/api/auth/register', { username: 'Dana', password: 'secret1', inviteToken: 'r1' }),
+      post('/api/auth/register', { username: 'dana', password: 'secret1', inviteToken: 'r2' }),
+    ])).map(r => r.status).sort();
+    assert.deepEqual(statuses, [201, 409]);
   });
 });
 
