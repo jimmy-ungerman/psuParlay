@@ -5,8 +5,10 @@ import { getPickDeadline, currentLine, coverMargin } from '../services/results.j
 import { ensureGamesSeededCached } from '../services/schedule.js';
 import { getClosure } from '../services/seasonRecap.js';
 import { applyWeekBadges } from '../services/weekBadges.js';
-import { etWeekday } from '../services/weekDates.js';
 const router = Router();
+
+// Weekday in real Eastern time (EDT/EST), so late-night kickoffs land on the right day.
+const etWeekdayName = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'short' });
 
 // GET /api/picks?week=&season=
 router.get('/', requireAuth, async (req, res) => {
@@ -88,7 +90,7 @@ router.post('/', requireAuth, async (req, res) => {
 
     // Check the day in real ET (EDT/EST) — late western-timezone games
     // (e.g. 7:30 PM MST) are stored as UTC Sunday but are still Saturday games.
-    if (etWeekday(game.commence_time) !== 6) {
+    if (etWeekdayName.format(new Date(game.commence_time)) !== 'Sat') {
       return res.status(400).json({ error: 'Only Saturday games are eligible for picks' });
     }
 

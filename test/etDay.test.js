@@ -4,28 +4,26 @@ import { startServer, useTempDb } from './helpers/server.js';
 
 const cleanupDb = useTempDb();
 
-const { weekSaturday, etWeekday } = await import('../src/services/weekDates.js');
+const { weekSaturday } = await import('../src/services/weekDates.js');
 const { default: app } = await import('../src/app.js');
 const { initDb, query } = await import('../src/db/index.js');
 const { signToken } = await import('../src/middleware/auth.js');
 
-describe('ET day of a kickoff', () => {
+describe('week Saturday of a kickoff, around the DST change', () => {
   // ET is UTC-4 in EDT (until the first Sunday of November) and UTC-5 in EST.
   const cases = [
-    // [label, kickoff (UTC), expected ET weekday (0=Sun..6=Sat), expected week Saturday]
-    ['EDT: Sat 11:30 PM (8:30 PM PT)', '2026-10-04T03:30:00Z', 6, '2026-10-03'],
-    ['EST: Sat 11 PM (8 PM PT) — was read as Sunday', '2026-11-15T04:00:00Z', 6, '2026-11-14'],
-    ['EST: Fri 11 PM — was read as Saturday', '2026-11-14T04:00:00Z', 5, '2026-11-14'],
-    ['EST: Sat noon', '2026-11-14T17:00:00Z', 6, '2026-11-14'],
-    ['EST: Sun 1 AM', '2026-11-15T06:00:00Z', 0, '2026-11-14'],
-    ['EDT: Mon afternoon maps back to Saturday', '2026-10-05T19:00:00Z', 1, '2026-10-03'],
-    ['DST ends Nov 1: Sat night still Saturday', '2026-11-01T03:30:00Z', 6, '2026-10-31'],
+    // [label, kickoff (UTC), expected week Saturday (Fri maps forward, Sun/Mon back)]
+    ['EDT: Sat 11:30 PM (8:30 PM PT)', '2026-10-04T03:30:00Z', '2026-10-03'],
+    ['EST: Sat 11 PM (8 PM PT)', '2026-11-15T04:00:00Z', '2026-11-14'],
+    ['EST: Fri 11 PM', '2026-11-14T04:00:00Z', '2026-11-14'],
+    ['EST: Sat noon', '2026-11-14T17:00:00Z', '2026-11-14'],
+    ['EST: Sun 1 AM', '2026-11-15T06:00:00Z', '2026-11-14'],
+    ['EST: Mon 11 PM still maps back (the fixed offset read it as Tuesday, so next week)', '2026-11-17T04:00:00Z', '2026-11-14'],
+    ['EDT: Mon afternoon maps back to Saturday', '2026-10-05T19:00:00Z', '2026-10-03'],
+    ['DST ends Nov 1: Sat night still Saturday', '2026-11-01T03:30:00Z', '2026-10-31'],
   ];
-  for (const [label, kickoff, weekday, sat] of cases) {
-    test(label, () => {
-      assert.equal(etWeekday(kickoff), weekday);
-      assert.equal(weekSaturday(kickoff), sat);
-    });
+  for (const [label, kickoff, sat] of cases) {
+    test(label, () => assert.equal(weekSaturday(kickoff), sat));
   }
 });
 
@@ -61,12 +59,10 @@ describe('POST /api/picks Saturday check around the DST change', () => {
   after(async () => { await server.close(); cleanupDb(); });
 
   test('a late Saturday-night kickoff in November can be picked', async () => {
-    assert.equal(etWeekday(lateSaturdayEst), 6);
     assert.equal((await pick(addGame('sat', lateSaturdayEst))).status, 201);
   });
 
   test('a late Friday-night kickoff in November cannot', async () => {
-    assert.equal(etWeekday(lateFridayEst), 5);
     const res = await pick(addGame('fri', lateFridayEst));
     assert.equal(res.status, 400);
     assert.match(res.body.error, /Only Saturday/);

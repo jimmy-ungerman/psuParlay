@@ -3,15 +3,7 @@
 const etDateFormat = new Intl.DateTimeFormat('en-CA', {
   timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit',
 });
-
-export function etDay(commenceTime) {
-  return etDateFormat.format(new Date(commenceTime));
-}
-
-// Day of the week of that ET date: 0 = Sunday … 6 = Saturday.
-export function etWeekday(commenceTime) {
-  return new Date(`${etDay(commenceTime)}T00:00:00Z`).getUTCDay();
-}
+const etDay = (commenceTime) => etDateFormat.format(new Date(commenceTime));
 
 // The college-football "week Saturday" (YYYY-MM-DD, ET) that a kickoff belongs to:
 // Thu–Sat map to that Saturday, Sun/Mon map back to the Saturday just before them.
