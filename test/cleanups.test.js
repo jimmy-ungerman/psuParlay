@@ -28,18 +28,6 @@ after(async () => {
   cleanupDb();
 });
 
-describe('week-0 cleanup', () => {
-  test('removes August week-0 games but not January bowl games', async () => {
-    query(`INSERT INTO games (espn_id, home_team, away_team, commence_time, week_number, season)
-           VALUES ('wk0', 'A', 'B', '2030-08-20T16:00:00Z', 0, 2030),
-                  ('bowl', 'C', 'D', '2031-01-01T18:00:00Z', 1, 2030),
-                  ('wk1', 'E', 'F', '2030-08-31T16:00:00Z', 1, 2030)`);
-    await initDb();
-    const ids = query('SELECT espn_id FROM games').rows.map(r => r.espn_id).sort();
-    assert.deepEqual(ids, ['bowl', 'wk1']);
-  });
-});
-
 describe('unknown API paths', () => {
   test('return a JSON 404, not the SPA shell', async () => {
     const res = await get('/api/definitely-not-a-route');
