@@ -24,6 +24,7 @@ function formatSpread(val) {
 export default function Leaderboard() {
   const { user: currentUser } = useAuth();
   const [data, setData] = useState([]);
+  const [ranking, setRanking] = useState('wins-spread');
   const [season, setSeason] = useState(String(CURRENT_YEAR));
   const [seasons, setSeasons] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -49,6 +50,7 @@ export default function Leaderboard() {
       try {
         const res = await api.getLeaderboard(season);
         setData(res.leaderboard || []);
+        setRanking(res.ranking || 'wins-spread');
       } catch (err) {
         setError(err.message);
       } finally {
@@ -183,6 +185,7 @@ export default function Leaderboard() {
                   <div className={`font-mono text-[0.62rem] mt-0.5 ${isMe ? 'text-ink-dim' : 'text-chalk-faint'}`}>
                     {total > 0 ? `${pct}%` : '—'}
                     {parseInt(entry.pending) > 0 && ` · ${entry.pending} live`}
+                    {entry.missed > 0 && ` · ${entry.missed} missed`}
                   </div>
                   {spreadStr && (
                     <div className={`font-mono text-[0.62rem] mt-0.5 ${
@@ -198,6 +201,13 @@ export default function Leaderboard() {
         </div>
       )}
 
+      {data.length > 0 && (
+        <p className="text-center text-chalk-faint text-xs">
+          {ranking === 'wins-spread'
+            ? 'Ranked by wins, then spread differential. A skipped week costs you the chance to win it.'
+            : 'Ranked by wins, then fewest losses, then spread differential.'}
+        </p>
+      )}
       {!isAllTime && data.length > 0 && (
         <p className="text-center text-chalk-faint text-xs">Tap anyone to see their picks</p>
       )}

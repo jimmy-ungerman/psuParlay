@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import pool from '../db/index.js';
 import { requireAuth, requireAdmin } from '../middleware/auth.js';
-import { getClosure, getSeasonRecap } from '../services/seasonRecap.js';
+import { freezeChampion, getClosure, getSeasonRecap } from '../services/seasonRecap.js';
 
 const router = Router();
 
@@ -19,7 +19,7 @@ router.get('/:season/status', requireAuth, parseSeason, async (req, res) => {
   try {
     const closure = await getClosure(req.season);
     if (!closure) return res.json({ season: req.season, closed: false });
-    const { champion } = await getSeasonRecap(req.season);
+    const champion = closure.champion ?? (await getSeasonRecap(req.season)).champion;
     res.json({ season: req.season, closed: true, closedAt: closure.closedAt, champion });
   } catch (err) {
     console.error(err);
@@ -66,7 +66,7 @@ router.post('/:season/close', requireAdmin, parseSeason, async (req, res) => {
       'INSERT INTO season_closures (season, closed_by) VALUES ($1, $2)',
       [req.season, req.user.userId]
     );
-    const { champion } = await getSeasonRecap(req.season);
+    const champion = await freezeChampion(req.season);
     res.status(201).json({ season: req.season, closed: true, closedAt: (await getClosure(req.season)).closedAt, champion });
   } catch (err) {
     console.error(err);

@@ -135,6 +135,13 @@ export async function initDb() {
     db.exec(`ALTER TABLE odds_quota ADD COLUMN last_seed_attempt_at DATETIME`);
   }
 
+  // Migration: the champion is frozen (as JSON) when a season is closed, so a
+  // later change to the picks or the ranking rule can't change a crowned champion.
+  const closureCols = db.prepare(`PRAGMA table_info(season_closures)`).all();
+  if (closureCols.length > 0 && !closureCols.some(c => c.name === 'champion')) {
+    db.exec(`ALTER TABLE season_closures ADD COLUMN champion TEXT`);
+  }
+
   // Migration: consensus_votes table
   const cvTables = db.prepare(`SELECT name FROM sqlite_master WHERE type='table' AND name='consensus_votes'`).all();
   if (cvTables.length === 0) {

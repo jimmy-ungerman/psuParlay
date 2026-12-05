@@ -12,7 +12,7 @@ Each week:
 2. **Vote on PSU** — the group votes whether to add the Penn State game as a shared consensus pick. If a majority votes yes, it's added to the parlay for everyone.
 3. **Picks lock at 11:30 AM ET Saturday** — after that, no changes.
 4. **Watch the chaos unfold** — live scores update automatically. Wins, losses, and pushes are tracked on the parlay card.
-5. **Check the standings** — season-long leaderboard tracks each person's record.
+5. **Check the standings** — season-long leaderboard tracks each person's record. Ranked by wins, then point differential against the number (earlier seasons also put fewest losses before spread, and keep that order).
 
 ## Features
 
