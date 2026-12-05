@@ -4,6 +4,7 @@ import { requireAuth } from '../middleware/auth.js';
 import { coverMargin, currentLine } from '../services/results.js';
 import { byStandingsWinsSpread, standingsComparator, rankingFor, missedWeeks, round1 } from '../services/standings.js';
 import { applyWeekBadges } from '../services/weekBadges.js';
+import { isImportedSeason } from '../services/seasonSource.js';
 
 import { currentSeason } from '../services/season.js';
 
@@ -63,6 +64,7 @@ router.get('/', requireAuth, async (req, res) => {
                 COUNT(*) as total_picks,
                 SUM(spread_value) as spread_total
          FROM historical_picks
+         WHERE season NOT IN (SELECT DISTINCT season FROM picks)
          GROUP BY display_name`,
         []
       );
@@ -107,8 +109,8 @@ router.get('/', requireAuth, async (req, res) => {
         .map(e => ({ ...e, spread_total: round1(e.spread_total), streak: null, pending: 0 }))
         .sort(byStandingsWinsSpread);
 
-    } else if (parseInt(seasonParam) < CURRENT_SEASON) {
-      // Historical season
+    } else if (await isImportedSeason(parseInt(seasonParam), CURRENT_SEASON)) {
+      // Season from before the app: imported rows only
       const { rows } = await pool.query(
         `SELECT display_name, MAX(user_id) as id,
                 COUNT(*) FILTER (WHERE result = 'win')  as wins,
@@ -138,7 +140,7 @@ router.get('/', requireAuth, async (req, res) => {
       })).sort(standingsComparator(parseInt(seasonParam)));
 
     } else {
-      // Current live season
+      // Played in the app: the current season, or a past one (live picks are read for any season)
       const season = parseInt(seasonParam);
       const { rows } = await pool.query(
         `SELECT
@@ -226,8 +228,8 @@ router.get('/history', requireAuth, async (req, res) => {
       return [...weeks.entries()];
     };
 
-    if (season < CURRENT_SEASON) {
-      // Historical: return simplified weeks from historical_picks
+    if (await isImportedSeason(season, CURRENT_SEASON)) {
+      // Imported season: return simplified weeks from historical_picks
       const { rows } = await pool.query(
         `SELECT hp.week_number, hp.display_name, hp.result, hp.spread_value, hp.picked_team, hp.canonical_team,
                 g.home_team, g.away_team, g.home_abbr, g.away_abbr,
