@@ -1,6 +1,6 @@
 import pool from '../db/index.js';
 import { coverMargin, currentLine } from './results.js';
-import { byStandings, round1 } from './standings.js';
+import { standingsComparator, round1 } from './standings.js';
 
 const fmtLine = (n) => (n > 0 ? `+${n}` : `${n}`);
 
@@ -71,7 +71,7 @@ function normalizeHistorical(r) {
   };
 }
 
-export function buildStandings(picks) {
+export function buildStandings(picks, season) {
   const byName = new Map();
   for (const p of picks) {
     if (!byName.has(p.display_name)) {
@@ -88,7 +88,7 @@ export function buildStandings(picks) {
   }
   return [...byName.values()]
     .map(e => ({ ...e, spread_total: round1(e.spread_total) }))
-    .sort(byStandings)
+    .sort(standingsComparator(season))
     .map((e, i) => {
       const decided = e.wins + e.losses;
       return { ...e, rank: i + 1, pct: decided > 0 ? Math.round((e.wins / decided) * 100) : 0 };
@@ -313,7 +313,7 @@ export function buildSuperlatives(picks) {
 }
 
 export function buildRecap(picks, season) {
-  const standings = buildStandings(picks);
+  const standings = buildStandings(picks, season);
   const bestOf = (name, dir) => {
     const mine = picks.filter(p => p.display_name === name && p.margin !== null && p.margin !== undefined);
     const pick = mine.reduce((a, p) => (!a || (dir > 0 ? p.margin > a.margin : p.margin < a.margin) ? p : a), null);
@@ -328,13 +328,41 @@ export function buildRecap(picks, season) {
   };
 }
 
+// The recap for a season. Once a season is closed its champion is the one frozen
+// at close (see freezeChampion); the standings list still reflects the picks.
 export async function getSeasonRecap(season) {
-  return buildRecap(await loadSeasonPicks(season), season);
+  const recap = buildRecap(await loadSeasonPicks(season), season);
+  const closure = await getClosure(season);
+  if (closure?.champion) recap.champion = closure.champion;
+  return recap;
 }
 
-// The closure row, with closed_at normalized to ISO (SQLite stores UTC without a zone).
+// The closure row, with closed_at normalized to ISO (SQLite stores UTC without a
+// zone) and the frozen champion parsed. `champion` is null for a season closed
+// before champions were stored (backfilled at startup).
 export async function getClosure(season) {
-  const { rows } = await pool.query('SELECT season, closed_at FROM season_closures WHERE season = $1', [season]);
+  const { rows } = await pool.query('SELECT season, closed_at, champion FROM season_closures WHERE season = $1', [season]);
   if (rows.length === 0) return null;
-  return { season, closedAt: `${rows[0].closed_at.replace(' ', 'T')}Z` };
+  return {
+    season,
+    closedAt: `${rows[0].closed_at.replace(' ', 'T')}Z`,
+    champion: rows[0].champion ? JSON.parse(rows[0].champion) : null,
+  };
+}
+
+// Store the champion as of now, under the season's own ranking rule.
+export async function freezeChampion(season) {
+  const champion = buildRecap(await loadSeasonPicks(season), season).champion;
+  await pool.query('UPDATE season_closures SET champion = $1 WHERE season = $2', [champion ? JSON.stringify(champion) : null, season]);
+  return champion;
+}
+
+// Startup: freeze any closed season that predates stored champions, exactly as
+// it stands today.
+export async function backfillClosedChampions() {
+  const { rows } = await pool.query('SELECT season FROM season_closures WHERE champion IS NULL');
+  for (const { season } of rows) {
+    const champion = await freezeChampion(season);
+    if (champion) console.log(`Froze the ${season} champion: ${champion.display_name}`);
+  }
 }

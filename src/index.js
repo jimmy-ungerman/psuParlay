@@ -4,12 +4,14 @@ import { initDb } from './db/index.js';
 import { startScoreUpdater } from './jobs/scoreUpdater.js';
 import { ensureGamesSeeded } from './services/schedule.js';
 import { recordJobFailure, recordJobSuccess } from './services/healthState.js';
+import { backfillClosedChampions } from './services/seasonRecap.js';
 
 const PORT = process.env.PORT || 3001;
 
 async function start() {
   try {
     await initDb();
+    await backfillClosedChampions();
     startScoreUpdater();
     app.listen(PORT, () => console.log(`App running on port ${PORT}`));
     // Seed the active week on boot so a fresh deploy is immediately current.

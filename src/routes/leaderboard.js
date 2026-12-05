@@ -2,7 +2,7 @@ import { Router } from 'express';
 import pool from '../db/index.js';
 import { requireAuth } from '../middleware/auth.js';
 import { coverMargin, currentLine } from '../services/results.js';
-import { byStandings, round1 } from '../services/standings.js';
+import { byStandingsWinsSpread, standingsComparator, rankingFor, missedWeeks, round1 } from '../services/standings.js';
 import { applyWeekBadges } from '../services/weekBadges.js';
 
 import { currentSeason } from '../services/season.js';
@@ -105,7 +105,7 @@ router.get('/', requireAuth, async (req, res) => {
       leaderboard = Object.values(map)
         .filter(e => e.wins + e.losses + e.pushes > 0)
         .map(e => ({ ...e, spread_total: round1(e.spread_total), streak: null, pending: 0 }))
-        .sort(byStandings);
+        .sort(byStandingsWinsSpread);
 
     } else if (parseInt(seasonParam) < CURRENT_SEASON) {
       // Historical season
@@ -121,6 +121,11 @@ router.get('/', requireAuth, async (req, res) => {
          GROUP BY display_name`,
         [parseInt(seasonParam)]
       );
+      const { rows: weekRows } = await pool.query(
+        'SELECT display_name AS name, week_number AS week FROM historical_picks WHERE season = $1',
+        [parseInt(seasonParam)]
+      );
+      const missed = missedWeeks(weekRows.map(r => ({ ...r, settled: true })));
       leaderboard = rows.map(r => ({
         ...r,
         wins: parseInt(r.wins) || 0,
@@ -129,7 +134,8 @@ router.get('/', requireAuth, async (req, res) => {
         pending: 0,
         spread_total: round1(parseFloat(r.spread_total) || 0),
         streak: null,
-      })).sort(byStandings);
+        missed: missed[r.display_name] ?? 0,
+      })).sort(standingsComparator(parseInt(seasonParam)));
 
     } else {
       // Current live season
@@ -165,6 +171,13 @@ router.get('/', requireAuth, async (req, res) => {
         params: [season],
       });
 
+      const { rows: weekRows } = await pool.query(
+        `SELECT u.username AS name, p.week_number AS week, p.result
+         FROM picks p JOIN users u ON u.id = p.user_id WHERE p.season = $1`,
+        [season]
+      );
+      const missed = missedWeeks(weekRows.map(r => ({ name: r.name, week: r.week, settled: r.result !== 'pending' })));
+
       leaderboard = rows.map(row => ({
         ...row,
         wins: parseInt(row.wins) || 0,
@@ -173,10 +186,12 @@ router.get('/', requireAuth, async (req, res) => {
         pending: parseInt(row.pending) || 0,
         spread_total: spreadByUser[row.id] !== undefined ? round1(spreadByUser[row.id]) : null,
         streak: computeStreak(picksByUser[row.id] || []),
-      })).sort(byStandings);
+        missed: missed[row.display_name] ?? 0,
+      })).sort(standingsComparator(season));
     }
 
-    res.json({ leaderboard, season: seasonParam });
+    const ranking = isAllTime ? 'wins-spread' : rankingFor(parseInt(seasonParam));
+    res.json({ leaderboard, season: seasonParam, ranking });
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'Server error' });
