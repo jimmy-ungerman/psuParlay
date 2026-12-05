@@ -100,3 +100,25 @@ test('a cancellation already on record voids its pick even when ESPN has nothing
   await updateScores();
   assert.equal(pickResult(), 'void');
 });
+
+test('a placeholder 0-0 final after a cancellation neither regrades the void nor ends polling', async () => {
+  query('UPDATE games SET commence_time = $1', [kickoffDaysAgo(3)]);
+  await tick(live({ status: 'scheduled', statusNote: 'canceled' }));
+
+  assert.equal((await tick(live({ status: 'complete', homeScore: 0, awayScore: 0 }))).status, 'scheduled');
+  assert.equal((await tick(live({ status: 'complete' }))).status, 'scheduled'); // no score at all
+  assert.equal(pickResult(), 'void');
+
+  await tick(live({ status: 'complete', homeScore: 31, awayScore: 10 }));
+  assert.equal(pickResult(), 'win'); // the real final is still picked up
+});
+
+test('a voided pick in a force-closed season still regrades when the game posts a real final', async () => {
+  query('UPDATE games SET commence_time = $1', [kickoffDaysAgo(3)]);
+  query(`INSERT INTO season_closures (season) VALUES (2099)`);
+  await tick(live({ status: 'scheduled', statusNote: 'canceled' }));
+  assert.equal(pickResult(), 'void');
+
+  await tick(live({ status: 'complete', homeScore: 31, awayScore: 10 }));
+  assert.equal(pickResult(), 'win');
+});
