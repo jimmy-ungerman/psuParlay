@@ -11,11 +11,13 @@ describe('JWT secret resolution', () => {
   test('production refuses to start without one', () => {
     assert.throws(() => resolveJwtSecret({ NODE_ENV: 'production' }), /JWT_SECRET is not set/);
     assert.throws(() => resolveJwtSecret({ NODE_ENV: 'production', JWT_SECRET: '' }), /JWT_SECRET is not set/);
+    assert.throws(() => resolveJwtSecret({ NODE_ENV: 'production', JWT_SECRET: '  \t\n' }), /JWT_SECRET is not set/);
   });
 
   test('production refuses the placeholder values shipped in the repo', () => {
     for (const JWT_SECRET of ['dev-secret-change-in-prod', 'dev-secret-change']) {
       assert.throws(() => resolveJwtSecret({ NODE_ENV: 'production', JWT_SECRET }), /placeholder dev value/);
+      assert.throws(() => resolveJwtSecret({ NODE_ENV: 'production', JWT_SECRET: ` ${JWT_SECRET}\n` }), /placeholder dev value/);
     }
   });
 
@@ -27,6 +29,7 @@ describe('JWT secret resolution', () => {
 
   test('loading the module under NODE_ENV=production without a secret exits with a clear error', () => {
     const run = (env) => spawnSync(process.execPath, ['-e', "import('./src/middleware/auth.js')"], {
+      cwd: new URL('../', import.meta.url), // resolve the relative import from the repo root, wherever the test runs
       env: { PATH: process.env.PATH, ...env }, encoding: 'utf8',
     });
     const bad = run({ NODE_ENV: 'production' });

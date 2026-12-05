@@ -57,9 +57,11 @@ The frontend runs on `http://localhost:5173`, proxying `/api` to Express on `:30
 ### Production
 
 ```bash
-npm run build   # builds frontend to dist/
-npm start       # serves everything from Express
+npm run build                    # builds frontend to dist/
+NODE_ENV=production npm start    # serves everything from Express
 ```
+
+Set `JWT_SECRET` to a generated random value (e.g. `openssl rand -base64 32`) in the environment or `.env` first. With `NODE_ENV=production` the app refuses to start without one. The Docker image already sets `NODE_ENV=production`.
 
 ### Kubernetes probes
 

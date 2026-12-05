@@ -8,9 +8,10 @@ const DEV_SECRETS = new Set(['dev-secret-change-in-prod', 'dev-secret-change']);
 // without a real one rather than quietly accepting forgeable tokens.
 export function resolveJwtSecret(env = process.env) {
   const secret = env.JWT_SECRET;
-  if (env.NODE_ENV === 'production' && (!secret || DEV_SECRETS.has(secret))) {
+  const isBlank = !secret?.trim();
+  if (env.NODE_ENV === 'production' && (isBlank || DEV_SECRETS.has(secret.trim()))) {
     throw new Error(
-      `JWT_SECRET is ${secret ? 'a placeholder dev value' : 'not set'} but NODE_ENV=production. ` +
+      `JWT_SECRET is ${isBlank ? 'not set' : 'a placeholder dev value'} but NODE_ENV=production. ` +
       'Set JWT_SECRET to a long random string (e.g. `openssl rand -base64 32`).'
     );
   }
