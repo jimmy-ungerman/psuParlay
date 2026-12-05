@@ -5,11 +5,13 @@ import { calculateResult, getPickDeadline } from '../services/results.js';
 import { fetchOddsApiGames, fluctuateSpread, isMockMode, teamsMatch } from '../services/odds.js';
 import { ensureGamesSeeded } from '../services/schedule.js';
 import { nextGameState } from '../services/gameState.js';
+import { dropPicksForPostponedGame } from '../services/postponement.js';
 import { recordJobFailure, recordJobSuccess } from '../services/healthState.js';
-// Saturday 10 AM ET through Sunday 7 AM ET: update scores and resolve picks
+// Saturday 10 AM ET through the end of Sunday: update scores and resolve picks
 // every 5 min (keeps the slip's live scores current). Games are Saturday-only
-// (see CLAUDE.md), so there's nothing live outside this window — the Sunday
-// tail covers a late West Coast kickoff running past midnight ET.
+// (see CLAUDE.md), but a Saturday game postponed to Sunday is still its pick, so
+// Sunday is covered all day. The job makes no ESPN request when nothing is left
+// unfinished, so the extra hours are free on a normal weekend.
 // Every 12 hours: refresh spreads from The Odds API (or simulate movement in mock mode)
 // Saturday 11:29 AM ET: final spread snapshot just before picks close
 // Spreads are never refreshed once a game's pick deadline has passed, so the
@@ -29,7 +31,7 @@ export function startScoreUpdater() {
     }
   };
   schedule('*/5 10-23 * * 6', runScores, { timezone: 'America/New_York' });
-  schedule('*/5 0-6 * * 0', runScores, { timezone: 'America/New_York' });
+  schedule('*/5 0-23 * * 0', runScores, { timezone: 'America/New_York' });
 
   schedule('0 */12 * * *', async () => {
     try {
@@ -73,7 +75,7 @@ export function startScoreUpdater() {
     runWeekSeed('Periodic week-seed error:');
   });
 
-  console.log('Score updater scheduled (scores: every 5 min Sat 10 AM ET – Sun 7 AM ET, spreads: every 12 hours + Saturday 11:29 AM ET; week seed: Monday 6:15 AM ET + every 6h)');
+  console.log('Score updater scheduled (scores: every 5 min Sat 10 AM ET – end of Sun, spreads: every 12 hours + Saturday 11:29 AM ET; week seed: Monday 6:15 AM ET + every 6h)');
 }
 
 function runWeekSeed(label) {
@@ -93,8 +95,8 @@ function pickStillOpen(game) {
 }
 
 // How far back to look for games that still aren't final. The job only runs
-// Saturday 10 AM – Sunday 7 AM ET, so this has to reach last weekend's
-// stragglers (a game finished or fixed after Sunday morning) and midweek games,
+// Saturday 10 AM through Sunday, so this has to reach last weekend's
+// stragglers (a game finished or fixed after Sunday) and midweek games,
 // then give up. Without a limit, a game that never reaches 'complete' (postponed,
 // cancelled, an ESPN glitch) is re-requested — along with its whole week's
 // scoreboard — on every tick, forever.
@@ -138,6 +140,11 @@ export async function updateScores() {
       `UPDATE games SET status = $1, status_note = $2, home_score = $3, away_score = $4, updated_at = CURRENT_TIMESTAMP WHERE id = $5`,
       [next.status, next.statusNote, next.homeScore, next.awayScore, game.id]
     );
+
+    // Postponed/canceled before the lock (e.g. Saturday 10:30 AM): its picks come off.
+    if (next.statusNote && next.statusNote !== game.status_note) {
+      await dropPicksForPostponedGame(game, next.statusNote);
+    }
 
     const wasScheduled = game.status === 'scheduled';
     const updatedGame = { ...game, status: next.status, home_score: next.homeScore, away_score: next.awayScore };
