@@ -21,6 +21,7 @@ router.get('/parlay-record', requireAuth, async (req, res) => {
          COUNT(*) FILTER (WHERE result = 'push') as pushes,
          COUNT(*) FILTER (WHERE result = 'pending') as pending
        FROM picks
+       WHERE result != 'void'
        GROUP BY week_number, season
        ORDER BY season DESC, week_number DESC`
     );
@@ -78,8 +79,8 @@ router.get('/h2h/:userId', requireAuth, async (req, res) => {
          ON p1.week_number = p2.week_number AND p1.season = p2.season
          AND p2.user_id = $2
        WHERE p1.user_id = $1
-         AND p1.result != 'pending'
-         AND p2.result != 'pending'
+         AND p1.result NOT IN ('pending', 'void')
+         AND p2.result NOT IN ('pending', 'void')
        UNION ALL
        SELECT hp1.week_number AS week_number, hp1.season AS season,
               hp1.result as my_result, hp2.result as their_result

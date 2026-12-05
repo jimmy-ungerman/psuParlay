@@ -5,7 +5,7 @@ import { calculateResult, getPickDeadline } from '../services/results.js';
 import { fetchOddsApiGames, fluctuateSpread, isMockMode, teamsMatch } from '../services/odds.js';
 import { ensureGamesSeeded } from '../services/schedule.js';
 import { nextGameState } from '../services/gameState.js';
-import { dropPicksForPostponedGame } from '../services/postponement.js';
+import { dropPicksForPostponedGame, voidPicksForCanceledGame, voidPicksOnRecordedCancellations } from '../services/postponement.js';
 import { recordJobFailure, recordJobSuccess } from '../services/healthState.js';
 // Saturday 10 AM ET through the end of Sunday: update scores and resolve picks
 // every 5 min (keeps the slip's live scores current). Games are Saturday-only
@@ -103,15 +103,19 @@ function pickStillOpen(game) {
 const SCORE_POLL_WINDOW_DAYS = 8;
 
 export async function updateScores() {
+  // Cancellations already on record settle without waiting on ESPN or the polling window.
+  await voidPicksOnRecordedCancellations();
+
   const { rows: games } = await pool.query(
     // Games from a closed season only matter while a pick on them is still
-    // pending (a season closed with unsettled picks); otherwise nothing depends
+    // pending (a season closed with unsettled picks) or voided (it regrades if the
+    // canceled game turns out to have a real final); otherwise nothing depends
     // on their score, so don't ask ESPN about them.
     `SELECT * FROM games
      WHERE status != 'complete' AND espn_id IS NOT NULL
        AND datetime(commence_time) >= datetime('now', $1)
        AND (season NOT IN (SELECT season FROM season_closures)
-            OR id IN (SELECT game_id FROM picks WHERE result = 'pending'))`,
+            OR id IN (SELECT game_id FROM picks WHERE result IN ('pending', 'void')))`,
     [`-${SCORE_POLL_WINDOW_DAYS} days`]
   );
   if (games.length === 0) return;
@@ -128,9 +132,12 @@ export async function updateScores() {
     // Guard against ESPN briefly reporting a not-yet-played game as FINAL with no
     // score (happens for postponed/cancelled games and transient feed glitches).
     // Marking it 'complete' here is a one-way door — updateScores never revisits
-    // complete games — so it would stick as a phantom "0-0 Final".
+    // complete games — so it would stick as a phantom "0-0 Final". The same goes for
+    // a game already recorded as canceled: a 0-0 "final" must not regrade its voided
+    // picks, and the game has to stay pollable for a real final.
     const noScore = !live.homeScore && !live.awayScore;
-    if (live.status === 'complete' && noScore && new Date(game.commence_time) > new Date()) {
+    if (live.status === 'complete' && noScore &&
+        (new Date(game.commence_time) > new Date() || game.status_note === 'canceled')) {
       continue;
     }
 
@@ -145,6 +152,8 @@ export async function updateScores() {
     if (next.statusNote && next.statusNote !== game.status_note) {
       await dropPicksForPostponedGame(game, next.statusNote);
     }
+    // Canceled after the lock: the pick can never grade, so void it.
+    await voidPicksForCanceledGame(game, next.statusNote);
 
     const wasScheduled = game.status === 'scheduled';
     const updatedGame = { ...game, status: next.status, home_score: next.homeScore, away_score: next.awayScore };
@@ -157,7 +166,8 @@ export async function updateScores() {
 
 async function resolvePicksForGame(game) {
   const { rows: picks } = await pool.query(
-    `SELECT * FROM picks WHERE game_id = $1 AND result = 'pending'`,
+    // A pick voided for a cancellation is regraded if the game turns out to have a real final.
+    `SELECT * FROM picks WHERE game_id = $1 AND result IN ('pending', 'void')`,
     [game.id]
   );
   for (const pick of picks) {

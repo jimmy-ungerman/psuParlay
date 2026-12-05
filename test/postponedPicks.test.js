@@ -66,6 +66,15 @@ describe('ESPN reports a postponement/cancellation while the seeding check runs'
     assert.equal(note('sc'), 'postponed', 'still labelled');
   });
 
+  test('canceled AFTER the lock: the pick stays on the slip as a void', async () => {
+    await seed([evt('sc', 'canceled'), evt('ou')], AFTER_LOCK);
+    assert.deepEqual(pickers(), ['ann', 'jimmy']);
+    assert.equal(note('sc'), 'canceled');
+    const result = (id) => query('SELECT result FROM picks WHERE game_id = $1', [gameId(id)]).rows[0].result;
+    assert.equal(result('sc'), 'void');
+    assert.equal(result('ou'), 'pending', "other games' picks are untouched");
+  });
+
   test('a rain delay (not a postponement) never removes a pick', async () => {
     await seed([evt('sc', 'delayed'), evt('ou')], BEFORE_LOCK);
     assert.deepEqual(pickers(), ['ann', 'jimmy']);

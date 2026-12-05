@@ -71,3 +71,54 @@ test('a restart does not wipe a delayed live game (startup clears scores only on
   await initDb(); // the same startup cleanup a pod restart runs
   assert.deepEqual(read(), { status: 'in_progress', status_note: 'postponed', home_score: 7, away_score: 3 });
 });
+
+// ---- cancellations after the lock ----
+// A kickoff a few days back puts the pick lock well in the past.
+const pickResult = () => query('SELECT result FROM picks WHERE user_id = 1').rows[0].result;
+const kickoffDaysAgo = (days) => new Date(Date.now() - days * 86400e3).toISOString().replace(/:\d\d\.\d{3}Z$/, 'Z');
+
+test('ESPN reporting a cancellation after the lock voids the pick', async () => {
+  query('UPDATE games SET commence_time = $1', [kickoffDaysAgo(3)]);
+  assert.deepEqual(await tick(live({ status: 'scheduled', statusNote: 'canceled' })),
+    { status: 'scheduled', status_note: 'canceled', home_score: null, away_score: null });
+  assert.equal(pickResult(), 'void');
+});
+
+test('a canceled game that later posts a real final grades the voided pick', async () => {
+  query('UPDATE games SET commence_time = $1', [kickoffDaysAgo(3)]);
+  await tick(live({ status: 'scheduled', statusNote: 'canceled' }));
+  assert.equal(pickResult(), 'void');
+
+  await tick(live({ status: 'complete', homeScore: 31, awayScore: 10 }));
+  assert.equal(pickResult(), 'win'); // Ohio State -3 won by 21
+});
+
+test('a cancellation already on record voids its pick even when ESPN has nothing to say', async () => {
+  // Past the 8-day polling window, so the game is never requested from ESPN.
+  query(`UPDATE games SET commence_time = $1, status_note = 'canceled'`, [kickoffDaysAgo(20)]);
+  espn = [];
+  await updateScores();
+  assert.equal(pickResult(), 'void');
+});
+
+test('a placeholder 0-0 final after a cancellation neither regrades the void nor ends polling', async () => {
+  query('UPDATE games SET commence_time = $1', [kickoffDaysAgo(3)]);
+  await tick(live({ status: 'scheduled', statusNote: 'canceled' }));
+
+  assert.equal((await tick(live({ status: 'complete', homeScore: 0, awayScore: 0 }))).status, 'scheduled');
+  assert.equal((await tick(live({ status: 'complete' }))).status, 'scheduled'); // no score at all
+  assert.equal(pickResult(), 'void');
+
+  await tick(live({ status: 'complete', homeScore: 31, awayScore: 10 }));
+  assert.equal(pickResult(), 'win'); // the real final is still picked up
+});
+
+test('a voided pick in a force-closed season still regrades when the game posts a real final', async () => {
+  query('UPDATE games SET commence_time = $1', [kickoffDaysAgo(3)]);
+  query(`INSERT INTO season_closures (season) VALUES (2099)`);
+  await tick(live({ status: 'scheduled', statusNote: 'canceled' }));
+  assert.equal(pickResult(), 'void');
+
+  await tick(live({ status: 'complete', homeScore: 31, awayScore: 10 }));
+  assert.equal(pickResult(), 'win');
+});

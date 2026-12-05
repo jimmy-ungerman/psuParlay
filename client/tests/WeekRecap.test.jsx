@@ -30,3 +30,15 @@ test('shows the MVP and biggest miss from the server badges', () => {
   expect(miss.textContent).toContain('cy');
   expect(miss.textContent).toContain('missed by 9.5');
 });
+
+// A leg on a canceled game is out of the parlay, so it neither holds the recap
+// back nor counts against it.
+test('a voided leg does not stop the parlay from cashing', () => {
+  render(<WeekRecap picks={[pick({ display_name: 'ann' }), pick({ display_name: 'bob', result: 'void', margin: null })]} />);
+  expect(screen.getByText('Parlay cashed')).toBeTruthy();
+});
+
+test('a week of only voided legs shows no recap', () => {
+  const { container } = render(<WeekRecap picks={[pick({ result: 'void', margin: null })]} />);
+  expect(container.textContent).toBe('');
+});

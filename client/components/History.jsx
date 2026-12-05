@@ -65,12 +65,13 @@ export default function History() {
       ) : history.map(week => {
         const isOpen = expanded === week.week_number;
         const wins = week.picks.filter(p => p.result === 'win').length;
-        const total = week.picks.filter(p => p.result !== 'pending').length;
+        const total = week.picks.filter(p => p.result !== 'pending' && p.result !== 'void').length;
         const parlayColor = {
           win: 'text-cash',
           loss: 'text-bust',
           push: 'text-favor',
           pending: 'text-chalk-faint',
+          void: 'text-chalk-faint',
         }[week.parlay_result];
 
         return (
@@ -85,7 +86,8 @@ export default function History() {
                 <span className={`font-mono text-[0.66rem] tracking-wide font-semibold ${parlayColor}`}>
                   {week.parlay_result === 'win' ? 'PARLAY CASHED' :
                    week.parlay_result === 'loss' ? 'PARLAY BUSTED' :
-                   week.parlay_result === 'push' ? 'PUSH' : 'PENDING'}
+                   week.parlay_result === 'push' ? 'PUSH' :
+                   week.parlay_result === 'void' ? 'VOID' : 'PENDING'}
                 </span>
               </div>
               <div className="flex items-center gap-2 font-mono text-xs text-chalk-faint">
