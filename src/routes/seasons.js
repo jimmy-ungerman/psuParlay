@@ -2,6 +2,7 @@ import { Router } from 'express';
 import pool from '../db/index.js';
 import { requireAuth, requireAdmin } from '../middleware/auth.js';
 import { freezeChampion, getClosure, getSeasonRecap } from '../services/seasonRecap.js';
+import { closeCheck } from '../services/closeCheck.js';
 
 const router = Router();
 
@@ -35,6 +36,18 @@ router.get('/:season/recap', requireAuth, parseSeason, async (req, res) => {
     if (!closure && !req.user.isAdmin) return res.status(404).json({ error: 'Season is not closed yet' });
     const recap = await getSeasonRecap(req.season);
     res.json({ ...recap, closed: !!closure, closedAt: closure?.closedAt ?? null });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
+// GET /api/seasons/:season/close-check — what to look at before closing a season:
+// results that don't match their games, unfinished picks, picks added after a lock.
+// Read-only and advisory; nothing here blocks closing.
+router.get('/:season/close-check', requireAdmin, parseSeason, async (req, res) => {
+  try {
+    res.json(await closeCheck(req.season));
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'Server error' });

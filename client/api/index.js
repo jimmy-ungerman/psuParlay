@@ -48,6 +48,7 @@ export const api = {
   // Season close-out + recap
   getSeasonStatus: (season) => request('GET', `/seasons/${season}/status`),
   getSeasonRecap: (season) => request('GET', `/seasons/${season}/recap`),
+  getCloseCheck: (season) => request('GET', `/seasons/${season}/close-check`),
   closeSeason: (season, force) => request('POST', `/seasons/${season}/close`, force ? { force: true } : undefined),
   reopenSeason: (season) => request('DELETE', `/seasons/${season}/close`),
 

@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { api } from '../api/index.js';
 import { currentSeason } from '../utils/season.js';
+import CloseCheck from './CloseCheck.jsx';
 import SeasonRecap from './SeasonRecap.jsx';
 
 const CURRENT_YEAR = currentSeason();
@@ -37,6 +38,7 @@ export default function AdminPanel() {
   const [seasonStatus, setSeasonStatus] = useState(null);
   const [seasonBusy, setSeasonBusy] = useState(false);
   const [seasonMsg, setSeasonMsg] = useState('');
+  const [checkSummary, setCheckSummary] = useState(null); // counts from the pre-close check
   const [previewRecap, setPreviewRecap] = useState(false);
 
   const appBase = window.location.origin;
@@ -56,7 +58,10 @@ export default function AdminPanel() {
   }, [season]);
 
   async function closeSeason() {
-    if (!confirm(`Close out the ${season} season? This crowns the current leader and stops new picks. You can reopen it later.`)) return;
+    const problems = checkSummary?.errors > 0
+      ? `\n\nThe pre-close check found ${checkSummary.errors} result${checkSummary.errors === 1 ? '' : 's'} that don't match the games (listed above). Close anyway?`
+      : '';
+    if (!confirm(`Close out the ${season} season? This crowns the current leader and stops new picks. You can reopen it later.${problems}`)) return;
     setSeasonBusy(true);
     setSeasonMsg('');
     try {
@@ -194,6 +199,7 @@ export default function AdminPanel() {
               <span className="text-chalk-faint"> ({seasonStatus.champion.wins}–{seasonStatus.champion.losses})</span>
             </p>
           )}
+          {seasonStatus && !seasonStatus.closed && <CloseCheck season={season} onResult={setCheckSummary} />}
           <div className="flex items-center gap-2">
             {seasonStatus && !seasonStatus.closed && (
               <button
