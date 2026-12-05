@@ -5,9 +5,11 @@
 // moves as results come in. Ties share the badge.
 export function weekBadges(picks) {
   const badges = picks.map(() => null);
-  if (picks.length < 2 || picks.some(p => p.result === 'pending')) return badges;
+  // A voided pick (canceled game) is out of the week, even if the game had a partial score.
+  const legs = picks.filter(p => p.result !== 'void');
+  if (legs.length < 2 || legs.some(p => p.result === 'pending')) return badges;
 
-  const margins = picks.map(p => (p.margin === null || p.margin === undefined ? null : p.margin));
+  const margins = picks.map(p => (p.result === 'void' || p.margin === null || p.margin === undefined ? null : p.margin));
   const best = Math.max(...margins.filter(m => m !== null && m > 0), -Infinity);
   const worst = Math.min(...margins.filter(m => m !== null && m < 0), Infinity);
 

@@ -99,3 +99,43 @@ test('slip: a pick on a canceled game is marked void and is not a live leg', asy
   expect(slip.legMark().textContent).toBe('V');
   expect(slip.pulsing()).toBe(false);
 });
+
+const verdictChip = (container) => container.querySelector('.slip-verdict .chip')?.textContent;
+const coverage = (container) => container.querySelector('.slip-verdict .cov')?.textContent;
+
+test('slip: a slip of only voided legs says Void, not Push', async () => {
+  api.getPicks.mockResolvedValue({ picks: [pick({ result: 'void', game_status: 'scheduled', game_status_note: 'canceled', home_score: null, away_score: null })], week: 5, season: 2099 });
+  const { container } = render(<ParlayCard />);
+  await screen.findByText('Michigan Wolverines', { exact: false });
+  expect(verdictChip(container)).toBe('Void');
+  expect(coverage(container)).toContain('No games played');
+});
+
+test('slip: a win next to a voided leg cashes and counts only the live leg', async () => {
+  api.getPicks.mockResolvedValue({
+    picks: [
+      pick({ id: 1, result: 'win', game_status: 'complete', home_score: 31, away_score: 10 }),
+      pick({ id: 2, user_id: 2, display_name: 'bob', result: 'void', game_status: 'scheduled', game_status_note: 'canceled', home_score: null, away_score: null }),
+    ],
+    week: 5, season: 2099,
+  });
+  const { container } = render(<ParlayCard />);
+  await screen.findAllByText('Michigan Wolverines', { exact: false });
+  expect(verdictChip(container)).toBe('Cashed');
+  expect(coverage(container)).toContain('1 of 1 covered');
+  expect(container.textContent).toContain('1 void');
+  expect(container.querySelectorAll('.leg')).toHaveLength(2); // the voided leg stays on the slip
+});
+
+test('slip: a group pick on a canceled Penn State game is out of the parlay', async () => {
+  api.getPicks.mockResolvedValue({ picks: [pick({ result: 'win', game_status: 'complete', home_score: 31, away_score: 10 })], week: 5, season: 2099 });
+  api.getConsensus.mockResolvedValue({
+    consensusReached: true, psuSpread: -3,
+    game: { home_team: 'Penn State Nittany Lions', away_team: 'Rutgers', status: 'scheduled', status_note: 'canceled', home_score: null, away_score: null, commence_time: '2099-10-10T16:00:00Z' },
+  });
+  const { container } = render(<ParlayCard />);
+  await screen.findByText('Group pick');
+  expect(verdictChip(container)).toBe('Cashed');
+  expect(coverage(container)).toContain('1 of 1 covered');
+  expect(await screen.findByText('Parlay cashed')).toBeTruthy(); // the recap is not held back
+});

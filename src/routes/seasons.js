@@ -62,7 +62,7 @@ router.post('/:season/close', requireAdmin, parseSeason, async (req, res) => {
 
     const { rows } = await pool.query(
       `SELECT COUNT(*) FILTER (WHERE result = 'pending') AS pending,
-              COUNT(*) FILTER (WHERE result != 'pending') AS settled
+              COUNT(*) FILTER (WHERE result IN ('win', 'loss', 'push')) AS settled
        FROM picks WHERE season = $1`,
       [req.season]
     );

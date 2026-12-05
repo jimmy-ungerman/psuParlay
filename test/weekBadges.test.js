@@ -27,3 +27,14 @@ test('no MVP in a week nobody covered, no miss in a week nobody missed', () => {
 test('pushes and unknown margins get nothing; ties share the badge', () => {
   assert.deepEqual(weekBadges([p('push', 0), p('win', 5), p('win', 5), p('win', null)]), [null, 'mvp', 'mvp', null]);
 });
+
+test('a voided pick gets no badge and never takes one, even with a partial score', () => {
+  // The canceled game had a partial score, so the void carries a big margin.
+  assert.deepEqual(weekBadges([p('win', 3), p('void', 30), p('loss', -2)]), ['mvp', null, 'miss']);
+  assert.deepEqual(weekBadges([p('void', -30), p('win', 3), p('loss', -2)]), [null, 'mvp', 'miss']);
+});
+
+test('a lone live leg next to a void is still "needs two picks"', () => {
+  assert.deepEqual(weekBadges([p('win', 7), p('void', 20)]), [null, null]);
+  assert.deepEqual(weekBadges([p('win', 7), p('void', null), p('pending', null)]), [null, null, null]);
+});

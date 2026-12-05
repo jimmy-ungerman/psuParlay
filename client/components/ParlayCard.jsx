@@ -24,6 +24,7 @@ function getParlayResult(allPicks) {
 }
 
 function getConsensusResult(game, psuSpread) {
+  if (game?.status_note === 'canceled' && game.status !== 'complete') return 'void'; // can't be played: the leg is out
   if (!game || game.status !== 'complete' || game.home_score === null) return 'pending';
   const psuIsHome = game.home_team.includes('Penn State');
   const psuScore = psuIsHome ? game.home_score : game.away_score;
@@ -184,15 +185,20 @@ export default function ParlayCard() {
   const pickedUserIds = new Set(picks.map(p => p.user_id));
   const missing = allUsers.filter(u => !pickedUserIds.has(u.id));
 
-  const legCount = allLegs.length;
-  const settled = allLegs.filter(l => l.result !== 'pending');
-  const wins = allLegs.filter(l => l.result === 'win').length;
-  const losses = allLegs.filter(l => l.result === 'loss').length;
+  // A leg on a canceled game stays on the slip, but it's out of the parlay.
+  const totalLegs = allLegs.length;
+  const activeLegs = allLegs.filter(l => l.result !== 'void');
+  const legCount = activeLegs.length;
+  const voidCount = totalLegs - legCount;
+  const settled = activeLegs.filter(l => l.result !== 'pending');
+  const wins = activeLegs.filter(l => l.result === 'win').length;
+  const losses = activeLegs.filter(l => l.result === 'loss').length;
   const pending = legCount - settled.length;
   const parlayResult = getParlayResult(allLegs);
 
   let verdict;
-  if (legCount === 0) verdict = null;
+  if (totalLegs === 0) verdict = null;
+  else if (legCount === 0) verdict = { cls: 'dead', label: 'Void' };
   else if (pending > 0) verdict = { cls: 'live', label: 'Live', dot: true };
   else if (parlayResult === 'win') verdict = { cls: 'live', label: 'Cashed' };
   else if (parlayResult === 'loss') verdict = { cls: 'dead', label: 'Busted' };
@@ -208,7 +214,7 @@ export default function ParlayCard() {
         <h2 className="dateline text-[2.4rem]">Week {week}</h2>
       </div>
 
-      {legCount === 0 ? (
+      {totalLegs === 0 ? (
         <div className="slip">
           <div className="slip-head">
             <span className="t">PSU PARLAY</span>
@@ -227,7 +233,7 @@ export default function ParlayCard() {
             <span className="t">PSU PARLAY</span>
             <span className="meta">
               Wk {week} · {season}<br />
-              {legCount} {legCount === 1 ? 'leg' : 'legs'}
+              {legCount} {legCount === 1 ? 'leg' : 'legs'}{voidCount > 0 && ` · ${voidCount} void`}
               {missing.length > 0 && <><br />{missing.length} still out</>}
             </span>
           </div>
@@ -243,7 +249,7 @@ export default function ParlayCard() {
               </>
             )}
             <span className="cov">
-              {wins} of {legCount} covered
+              {legCount === 0 ? 'No games played' : `${wins} of ${legCount} covered`}
               {pending > 0 && ` · ${pending} to play`}
             </span>
           </div>
@@ -295,7 +301,7 @@ export default function ParlayCard() {
       )}
 
       {/* Still out */}
-      {legCount > 0 && missing.length > 0 && (
+      {totalLegs > 0 && missing.length > 0 && (
         <div className="card px-4 py-2.5 flex items-center gap-2 flex-wrap">
           <span className="eyebrow">No pick yet</span>
           {missing.map(u => (
@@ -425,7 +431,7 @@ export default function ParlayCard() {
         </div>
       )}
 
-      {legCount > 0 && <TrashTalk week={week} season={season} />}
+      {totalLegs > 0 && <TrashTalk week={week} season={season} />}
     </div>
   );
 }

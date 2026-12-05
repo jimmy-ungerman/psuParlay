@@ -158,7 +158,7 @@ router.get('/', requireAuth, async (req, res) => {
 
       const { rows: allPicks } = await pool.query(
         `SELECT user_id, result FROM picks
-         WHERE result != 'pending'
+         WHERE result IN ('win', 'loss', 'push')
          ORDER BY user_id, season DESC, week_number DESC`
       );
       const picksByUser = {};

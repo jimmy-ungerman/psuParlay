@@ -17,13 +17,13 @@ const get = async (path) => (await fetch(`${server.baseUrl}${path}`, { headers: 
 
 let n = 0;
 // One game (home wins 30-20, home laid 3) and `userId`'s pick on it. `canceled` games never finish.
-function addPick(userId, week, side, result, { canceled = false } = {}) {
+function addPick(userId, week, side, result, { canceled = false, season = SEASON } = {}) {
   n++;
   query(`INSERT INTO games (espn_id, home_team, away_team, home_spread, total, commence_time, week_number, season, status, status_note, home_score, away_score)
          VALUES ($1, 'Home U', 'Away U', -3, 50, '2021-10-02T16:00:00Z', $2, $3, $4, $5, $6, $7)`,
-    [`g${n}`, week, SEASON, canceled ? 'scheduled' : 'complete', canceled ? 'canceled' : null, canceled ? null : 30, canceled ? null : 20]);
+    [`g${n}`, week, season, canceled ? 'scheduled' : 'complete', canceled ? 'canceled' : null, canceled ? null : 30, canceled ? null : 20]);
   const gid = query('SELECT id FROM games WHERE espn_id = $1', [`g${n}`]).rows[0].id;
-  query(`INSERT INTO picks (user_id, game_id, week_number, season, picked_team, result) VALUES ($1,$2,$3,$4,$5,$6)`, [userId, gid, week, SEASON, side, result]);
+  query(`INSERT INTO picks (user_id, game_id, week_number, season, picked_team, result) VALUES ($1,$2,$3,$4,$5,$6)`, [userId, gid, week, season, side, result]);
 }
 
 before(async () => {
@@ -77,5 +77,36 @@ describe('a voided pick (canceled game) is out of the parlay and the record', ()
     const res = await get('/api/stats/h2h/2');
     assert.deepEqual(res.weeks.map(w => w.week_number), [5]);
     assert.deepEqual([res.wins, res.losses, res.ties], [0, 0, 1]);
+  });
+});
+
+describe('voids and the rest of the season', () => {
+  const streakOf = async (name) => (await get(`/api/leaderboard?season=${SEASON}`)).leaderboard.find(e => e.display_name === name).streak;
+  const post = async (path) => {
+    const res = await fetch(`${server.baseUrl}${path}`, { method: 'POST', headers: { Cookie: cookie, 'Content-Type': 'application/json' }, body: '{}' });
+    return { status: res.status, body: await res.json() };
+  };
+
+  test('a void between two wins does not break the streak', async () => {
+    query(`INSERT INTO users (id, username, password_hash) VALUES (3, 'cy', 'x')`);
+    addPick(3, 1, 'home', 'win', { season: 2020 });
+    addPick(3, 2, 'home', 'void', { season: 2020, canceled: true });
+    addPick(3, 3, 'home', 'win', { season: 2020 });
+    assert.deepEqual(await streakOf('cy'), { type: 'win', count: 2 });
+  });
+
+  test('a player whose only picks are voids has no streak', async () => {
+    query(`INSERT INTO users (id, username, password_hash) VALUES (4, 'di', 'x')`);
+    addPick(4, 1, 'home', 'void', { season: 2020, canceled: true });
+    addPick(4, 2, 'home', 'void', { season: 2020, canceled: true });
+    assert.equal(await streakOf('di'), null);
+  });
+
+  test('a season of only voided picks cannot be closed', async () => {
+    addPick(1, 1, 'home', 'void', { season: 2018, canceled: true });
+    const res = await post('/api/seasons/2018/close');
+    assert.equal(res.status, 400);
+    assert.match(res.body.error, /No settled picks/);
+    assert.equal(query('SELECT COUNT(*) AS n FROM season_closures WHERE season = 2018').rows[0].n, 0);
   });
 });

@@ -5,7 +5,7 @@ import { calculateResult, getPickDeadline } from '../services/results.js';
 import { fetchOddsApiGames, fluctuateSpread, isMockMode, teamsMatch } from '../services/odds.js';
 import { ensureGamesSeeded } from '../services/schedule.js';
 import { nextGameState } from '../services/gameState.js';
-import { dropPicksForPostponedGame, voidPicksForCanceledGame } from '../services/postponement.js';
+import { dropPicksForPostponedGame, voidPicksForCanceledGame, voidPicksOnRecordedCancellations } from '../services/postponement.js';
 import { recordJobFailure, recordJobSuccess } from '../services/healthState.js';
 // Saturday 10 AM ET through the end of Sunday: update scores and resolve picks
 // every 5 min (keeps the slip's live scores current). Games are Saturday-only
@@ -103,6 +103,9 @@ function pickStillOpen(game) {
 const SCORE_POLL_WINDOW_DAYS = 8;
 
 export async function updateScores() {
+  // Cancellations already on record settle without waiting on ESPN or the polling window.
+  await voidPicksOnRecordedCancellations();
+
   const { rows: games } = await pool.query(
     // Games from a closed season only matter while a pick on them is still
     // pending (a season closed with unsettled picks); otherwise nothing depends
@@ -159,7 +162,8 @@ export async function updateScores() {
 
 async function resolvePicksForGame(game) {
   const { rows: picks } = await pool.query(
-    `SELECT * FROM picks WHERE game_id = $1 AND result = 'pending'`,
+    // A pick voided for a cancellation is regraded if the game turns out to have a real final.
+    `SELECT * FROM picks WHERE game_id = $1 AND result IN ('pending', 'void')`,
     [game.id]
   );
   for (const pick of picks) {

@@ -65,12 +65,13 @@ export default function History() {
       ) : history.map(week => {
         const isOpen = expanded === week.week_number;
         const wins = week.picks.filter(p => p.result === 'win').length;
-        const total = week.picks.filter(p => p.result !== 'pending').length;
+        const total = week.picks.filter(p => p.result !== 'pending' && p.result !== 'void').length;
         const parlayColor = {
           win: 'text-cash',
           loss: 'text-bust',
           push: 'text-favor',
           pending: 'text-chalk-faint',
+          void: 'text-chalk-faint',
         }[week.parlay_result];
 
         return (

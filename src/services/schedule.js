@@ -8,7 +8,7 @@ import {
   recordEspnCheck,
   withinOddsWindow,
 } from './apiBudget.js';
-import { dropPicksForPostponedGame } from './postponement.js';
+import { dropPicksForPostponedGame, voidPicksForCanceledGame } from './postponement.js';
 import {
   canAttemptOddsSeed,
   fetchOddsApiGames,
@@ -126,7 +126,7 @@ export async function ensureGamesSeeded({ fetchRealOdds = true, now = Date.now()
 
 // Games that haven't kicked off: keep their postponed/canceled/delayed label in
 // step with ESPN, and if one is postponed or canceled before picks lock, drop the
-// picks on it. This runs off the scoreboard the seeding check already fetches, so
+// picks on it (or, if canceled after the lock, void them). This runs off the scoreboard the seeding check already fetches, so
 // a Wednesday postponement is caught without waiting for the Saturday score job.
 async function syncPreGameNotes(events, existing, now) {
   const byEspnId = new Map(existing.map(g => [g.espn_id, g]));
@@ -137,6 +137,7 @@ async function syncPreGameNotes(events, existing, now) {
     if (note === (game.status_note ?? null)) continue;
     await pool.query('UPDATE games SET status_note = $1 WHERE id = $2', [note, game.id]);
     await dropPicksForPostponedGame(game, note, now);
+    await voidPicksForCanceledGame(game, note, now);
   }
 }
 
