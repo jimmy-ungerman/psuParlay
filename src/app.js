@@ -17,6 +17,7 @@ import statsRoutes from './routes/stats.js';
 import parlayLinkRoutes from './routes/parlayLink.js';
 import consensusRoutes from './routes/consensus.js';
 import seasonRoutes from './routes/seasons.js';
+import adminRoutes from './routes/admin.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -40,6 +41,7 @@ app.use('/api/stats', statsRoutes);
 app.use('/api/parlay-link', parlayLinkRoutes);
 app.use('/api/consensus', consensusRoutes);
 app.use('/api/seasons', seasonRoutes);
+app.use('/api/admin', adminRoutes);
 app.get('/healthz', liveness);
 app.get('/readyz', readiness);
 app.get('/api/health', liveness);

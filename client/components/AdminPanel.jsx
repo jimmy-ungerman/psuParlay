@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { api } from '../api/index.js';
 import { currentSeason } from '../utils/season.js';
 import SeasonRecap from './SeasonRecap.jsx';
+import AddPickForm from './AddPickForm.jsx';
 
 const CURRENT_YEAR = currentSeason();
 
@@ -386,6 +387,8 @@ export default function AdminPanel() {
           )}
         </>
       )}
+
+      <AddPickForm />
 
       {previewRecap && <SeasonRecap season={season} onClose={() => setPreviewRecap(false)} />}
 

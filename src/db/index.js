@@ -64,6 +64,12 @@ export async function initDb() {
     db.exec(`ALTER TABLE games ADD COLUMN status_note TEXT`);
   }
 
+  // Migration: which admin added a pick on a player's behalf (NULL = the player's own)
+  const pickColsEarly = db.prepare(`PRAGMA table_info(picks)`).all();
+  if (!pickColsEarly.some(c => c.name === 'added_by')) {
+    db.exec(`ALTER TABLE picks ADD COLUMN added_by INTEGER`);
+  }
+
   // Migration: pick trash talk note
   const pickCols = db.prepare(`PRAGMA table_info(picks)`).all();
   if (!pickCols.some(c => c.name === 'note')) {
