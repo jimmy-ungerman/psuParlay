@@ -1,8 +1,8 @@
 import { useState, useEffect } from 'react';
 import { api } from '../api/index.js';
 import { currentSeason } from '../utils/season.js';
-import SeasonRecap from './SeasonRecap.jsx';
 import CloseCheck from './CloseCheck.jsx';
+import SeasonRecap from './SeasonRecap.jsx';
 
 const CURRENT_YEAR = currentSeason();
 
