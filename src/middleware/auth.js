@@ -1,6 +1,23 @@
 import jwt from 'jsonwebtoken';
 
-const JWT_SECRET = process.env.JWT_SECRET || 'dev-secret-change-in-prod';
+// Placeholder secrets that ship with the repo (the code fallback and .env.example).
+// Anyone can read them, so a token signed with one can be forged.
+const DEV_SECRETS = new Set(['dev-secret-change-in-prod', 'dev-secret-change']);
+
+// Local runs and tests fall back to the dev secret; production refuses to start
+// without a real one rather than quietly accepting forgeable tokens.
+export function resolveJwtSecret(env = process.env) {
+  const secret = env.JWT_SECRET;
+  if (env.NODE_ENV === 'production' && (!secret || DEV_SECRETS.has(secret))) {
+    throw new Error(
+      `JWT_SECRET is ${secret ? 'a placeholder dev value' : 'not set'} but NODE_ENV=production. ` +
+      'Set JWT_SECRET to a long random string (e.g. `openssl rand -base64 32`).'
+    );
+  }
+  return secret || 'dev-secret-change-in-prod';
+}
+
+const JWT_SECRET = resolveJwtSecret();
 
 export function signToken(user) {
   return jwt.sign(

@@ -49,7 +49,7 @@ The frontend runs on `http://localhost:5173`, proxying `/api` to Express on `:30
 
 | Variable | Description |
 |---|---|
-| `JWT_SECRET` | Secret for signing auth cookies — change this in production |
+| `JWT_SECRET` | Secret for signing auth cookies. Required when `NODE_ENV=production` (the Docker image sets it): the app refuses to start without it or with the dev placeholder |
 | `ODDS_API_KEY` | The Odds API key for real spreads; leave empty for mock mode |
 | `DB_PATH` | Path to SQLite database (default: `./data/psuparlay.db`) |
 | `PORT` | Express port (default: `3001`) |
