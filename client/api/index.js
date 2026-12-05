@@ -9,7 +9,12 @@ async function request(method, path, body) {
   });
 
   const data = await res.json();
-  if (!res.ok) throw new Error(data.error || 'Request failed');
+  if (!res.ok) {
+    const err = new Error(data.error || 'Request failed');
+    err.data = data; // e.g. the existing pick on a 409
+    err.status = res.status;
+    throw err;
+  }
   return data;
 }
 
@@ -75,6 +80,11 @@ export const api = {
   setLinkAdmin: (userId, enabled) => request('PATCH', `/users/${userId}/link-admin`, { enabled }),
   resetUserPassword: (userId, tempPassword) =>
     request('POST', `/users/${userId}/reset-password`, { tempPassword }),
+
+  // Add a pick on a player's behalf (admin)
+  adminWeeks: (season) => request('GET', `/admin/games?season=${season}`),
+  adminGames: (season, week) => request('GET', `/admin/games?season=${season}&week=${week}`),
+  adminAddPick: (body) => request('POST', '/admin/picks', body),
 
   // Parlay link
   getParlayLink: (week, season) => {

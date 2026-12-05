@@ -14,3 +14,10 @@ export function weekSaturday(commenceTime) {
   date.setUTCDate(date.getUTCDate() + offset);
   return date.toISOString().slice(0, 10);
 }
+
+// True when the kickoff falls on a Saturday in real Eastern time (EDT/EST) — the
+// only days games can be picked.
+const etWeekdayName = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'short' });
+export function isEtSaturday(commenceTime) {
+  return etWeekdayName.format(new Date(commenceTime)) === 'Sat';
+}

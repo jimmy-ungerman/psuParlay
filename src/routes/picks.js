@@ -5,10 +5,9 @@ import { getPickDeadline, currentLine, coverMargin } from '../services/results.j
 import { ensureGamesSeededCached } from '../services/schedule.js';
 import { getClosure } from '../services/seasonRecap.js';
 import { applyWeekBadges } from '../services/weekBadges.js';
+import { isEtSaturday } from '../services/weekDates.js';
 const router = Router();
 
-// Weekday in real Eastern time (EDT/EST), so late-night kickoffs land on the right day.
-const etWeekdayName = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'short' });
 
 // GET /api/picks?week=&season=
 router.get('/', requireAuth, async (req, res) => {
@@ -90,7 +89,7 @@ router.post('/', requireAuth, async (req, res) => {
 
     // Check the day in real ET (EDT/EST) — late western-timezone games
     // (e.g. 7:30 PM MST) are stored as UTC Sunday but are still Saturday games.
-    if (etWeekdayName.format(new Date(game.commence_time)) !== 'Sat') {
+    if (!isEtSaturday(game.commence_time)) {
       return res.status(400).json({ error: 'Only Saturday games are eligible for picks' });
     }
 
@@ -113,7 +112,7 @@ router.post('/', requireAuth, async (req, res) => {
       `INSERT INTO picks (user_id, game_id, week_number, season, picked_team, note)
        VALUES ($1, $2, $3, $4, $5, $6)
        ON CONFLICT (user_id, week_number, season)
-       DO UPDATE SET game_id = $2, picked_team = $5, note = $6, result = 'pending', created_at = CURRENT_TIMESTAMP
+       DO UPDATE SET game_id = $2, picked_team = $5, note = $6, result = 'pending', created_at = CURRENT_TIMESTAMP, added_by = NULL
        RETURNING *`,
       [req.user.userId, gameId, game.week_number, game.season, pickedTeam, note?.trim() || null]
     );
