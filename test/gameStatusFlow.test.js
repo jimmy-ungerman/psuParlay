@@ -6,8 +6,9 @@ const cleanupDb = useTempDb();
 
 let espn = [];
 const fetchLiveScores = mock.fn(async () => espn);
+const fetchLiveEvents = mock.fn(async (ids) => espn.filter(e => ids.includes(e.espnId)));
 mock.module('../src/services/espn.js', {
-  namedExports: { getActiveWeekGames: async () => ({ season: 2099, week: 1, events: [] }), fetchLiveScores },
+  namedExports: { getActiveWeekGames: async () => ({ season: 2099, week: 1, events: [] }), fetchLiveScores, fetchLiveEvents },
 });
 
 // Drive the real score job through the cron seam: capture the callback that
@@ -121,4 +122,50 @@ test('a voided pick in a force-closed season still regrades when the game posts 
 
   await tick(live({ status: 'complete', homeScore: 31, awayScore: 10 }));
   assert.equal(pickResult(), 'win');
+});
+
+// ---- a game rescheduled well past the polling window (#119) ----
+test('a pick on a game moved three weeks out grades when the game is finally played', async () => {
+  query('UPDATE games SET commence_time = $1', [kickoffDaysAgo(21)]); // original kickoff, long past the 8-day window
+  espn = [];
+  await updateScores();
+  assert.equal(pickResult(), 'pending', 'nothing to report yet');
+
+  // ESPN now has it as played; the original week's board is not asked, the event is.
+  fetchLiveScores.mock.resetCalls();
+  await tick(live({ status: 'complete', homeScore: 31, awayScore: 10 }));
+  assert.equal(fetchLiveScores.mock.callCount(), 0, 'looked up by id, not by the old week board');
+  assert.equal(pickResult(), 'win'); // Ohio State -3 won by 21
+  assert.equal(read().status, 'complete');
+});
+
+test('a scoreless FINAL for a game moved weeks out is ignored: the pick stays pending and the game stays scheduled', async () => {
+  query('UPDATE games SET commence_time = $1', [kickoffDaysAgo(21)]); // the original kickoff is long past
+  assert.deepEqual(await tick(live({ status: 'complete', homeScore: 0, awayScore: 0 })),
+    { status: 'scheduled', status_note: null, home_score: null, away_score: null });
+  assert.equal(pickResult(), 'pending');
+  assert.equal((await tick(live({ status: 'complete' }))).status, 'scheduled'); // no score at all
+
+  // ...and the real final is still picked up afterwards.
+  await tick(live({ status: 'complete', homeScore: 31, awayScore: 10 }));
+  assert.equal(pickResult(), 'win');
+});
+
+test('a moved game that is later canceled voids the pick, and polling stops', async () => {
+  query('UPDATE games SET commence_time = $1', [kickoffDaysAgo(21)]);
+  await tick(live({ status: 'scheduled', statusNote: 'canceled' }));
+  assert.equal(pickResult(), 'void');
+
+  fetchLiveEvents.mock.resetCalls();
+  await updateScores();
+  assert.equal(fetchLiveEvents.mock.callCount(), 0, 'no pending pick left to follow');
+});
+
+test('a game held postponed keeps being followed until it is played', async () => {
+  query('UPDATE games SET commence_time = $1', [kickoffDaysAgo(21)]);
+  assert.equal((await tick(live({ status: 'scheduled', statusNote: 'postponed' }))).status_note, 'postponed');
+  assert.equal(pickResult(), 'pending');
+  fetchLiveEvents.mock.resetCalls();
+  await tick(live({ status: 'scheduled', statusNote: 'postponed' }));
+  assert.equal(fetchLiveEvents.mock.callCount(), 1, 'still polled');
 });

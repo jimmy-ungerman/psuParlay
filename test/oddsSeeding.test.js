@@ -15,6 +15,7 @@ mock.module('../src/services/espn.js', {
     // an old season, so the opening-slate filter (drops pre-Sept-1 games of the season) can't touch the event
     getActiveWeekGames: async () => ({ season: 2000, week: 6, events: [event] }),
     fetchLiveScores: async () => [],
+    fetchLiveEvents: async () => [],
   },
 });
 

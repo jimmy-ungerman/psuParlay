@@ -14,7 +14,7 @@ let board = { season: 2099, week: 6, events: [] };
 let espnCalls = 0;
 const fetchLiveScores = mock.fn(async () => []);
 mock.module('../src/services/espn.js', {
-  namedExports: { getActiveWeekGames: async () => { espnCalls++; return board; }, fetchLiveScores },
+  namedExports: { getActiveWeekGames: async () => { espnCalls++; return board; }, fetchLiveScores, fetchLiveEvents: async () => [] },
 });
 const jobs = {};
 mock.module('node-cron', { namedExports: { schedule: (expr, fn) => { jobs[expr] = fn; } } });
