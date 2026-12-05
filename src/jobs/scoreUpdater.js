@@ -152,12 +152,15 @@ export async function updateScores() {
     // Guard against ESPN briefly reporting a not-yet-played game as FINAL with no
     // score (happens for postponed/cancelled games and transient feed glitches).
     // Marking it 'complete' here is a one-way door — updateScores never revisits
-    // complete games — so it would stick as a phantom "0-0 Final". The same goes for
-    // a game already recorded as canceled: a 0-0 "final" must not regrade its voided
+    // complete games — so it would stick as a phantom "0-0 Final". A future kickoff is not
+    // the signal that the game hasn't been played: a rescheduled game keeps its original
+    // commence_time, which is already in the past. What matters is whether we ever saw it
+    // start, so a scoreless FINAL must not complete a game that is still scheduled. The same
+    // goes for a game already recorded as canceled: a 0-0 "final" must not regrade its voided
     // picks, and the game has to stay pollable for a real final.
     const noScore = !live.homeScore && !live.awayScore;
     if (live.status === 'complete' && noScore &&
-        (new Date(game.commence_time) > new Date() || game.status_note === 'canceled')) {
+        (game.status !== 'in_progress' || game.status_note === 'canceled')) {
       continue;
     }
 

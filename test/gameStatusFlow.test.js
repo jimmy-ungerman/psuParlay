@@ -139,6 +139,18 @@ test('a pick on a game moved three weeks out grades when the game is finally pla
   assert.equal(read().status, 'complete');
 });
 
+test('a scoreless FINAL for a game moved weeks out is ignored: the pick stays pending and the game stays scheduled', async () => {
+  query('UPDATE games SET commence_time = $1', [kickoffDaysAgo(21)]); // the original kickoff is long past
+  assert.deepEqual(await tick(live({ status: 'complete', homeScore: 0, awayScore: 0 })),
+    { status: 'scheduled', status_note: null, home_score: null, away_score: null });
+  assert.equal(pickResult(), 'pending');
+  assert.equal((await tick(live({ status: 'complete' }))).status, 'scheduled'); // no score at all
+
+  // ...and the real final is still picked up afterwards.
+  await tick(live({ status: 'complete', homeScore: 31, awayScore: 10 }));
+  assert.equal(pickResult(), 'win');
+});
+
 test('a moved game that is later canceled voids the pick, and polling stops', async () => {
   query('UPDATE games SET commence_time = $1', [kickoffDaysAgo(21)]);
   await tick(live({ status: 'scheduled', statusNote: 'canceled' }));
