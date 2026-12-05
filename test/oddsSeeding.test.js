@@ -6,13 +6,14 @@ const cleanupDb = useTempDb();
 
 const event = {
   espnId: 'e1', homeTeam: 'Penn State Nittany Lions', awayTeam: 'Ohio State Buckeyes',
-  homeAbbr: 'PSU', awayAbbr: 'OSU', commenceTime: '2099-10-10T16:00:00Z',
+  homeAbbr: 'PSU', awayAbbr: 'OSU', commenceTime: new Date(Date.now() + 2 * 24 * 3600 * 1000).toISOString(), // inside the Odds API's one-week window
   status: 'scheduled', conference: 'Big Ten', homeRank: null, awayRank: null,
 };
 
 mock.module('../src/services/espn.js', {
   namedExports: {
-    getActiveWeekGames: async () => ({ season: 2099, week: 6, events: [event] }),
+    // an old season, so the opening-slate filter (drops pre-Sept-1 games of the season) can't touch the event
+    getActiveWeekGames: async () => ({ season: 2000, week: 6, events: [event] }),
     fetchLiveScores: async () => [],
   },
 });

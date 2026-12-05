@@ -102,9 +102,14 @@ const SCORE_POLL_WINDOW_DAYS = 8;
 
 export async function updateScores() {
   const { rows: games } = await pool.query(
+    // Games from a closed season only matter while a pick on them is still
+    // pending (a season closed with unsettled picks); otherwise nothing depends
+    // on their score, so don't ask ESPN about them.
     `SELECT * FROM games
      WHERE status != 'complete' AND espn_id IS NOT NULL
-       AND datetime(commence_time) >= datetime('now', $1)`,
+       AND datetime(commence_time) >= datetime('now', $1)
+       AND (season NOT IN (SELECT season FROM season_closures)
+            OR id IN (SELECT game_id FROM picks WHERE result = 'pending'))`,
     [`-${SCORE_POLL_WINDOW_DAYS} days`]
   );
   if (games.length === 0) return;
@@ -158,8 +163,9 @@ async function resolvePicksForGame(game) {
 }
 
 export async function refreshRealSpreads() {
+  // Closed seasons can't be picked, so their lines aren't worth an API call.
   const { rows: allScheduled } = await pool.query(
-    `SELECT * FROM games WHERE status = 'scheduled'`
+    `SELECT * FROM games WHERE status = 'scheduled' AND season NOT IN (SELECT season FROM season_closures)`
   );
   const games = allScheduled.filter(pickStillOpen);
   if (games.length === 0) return { checked: 0, updated: 0 }; // nothing still open, don't burn an API call

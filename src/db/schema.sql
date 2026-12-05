@@ -128,3 +128,11 @@ CREATE TABLE IF NOT EXISTS season_closures (
   closed_at DATETIME DEFAULT CURRENT_TIMESTAMP,
   closed_by INTEGER REFERENCES users(id) ON DELETE SET NULL
 );
+
+-- Small key/value store for scheduler state that must survive restarts (e.g. when
+-- the offseason ESPN check is next due), rather than living in process memory.
+CREATE TABLE IF NOT EXISTS app_state (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL,
+  updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);

@@ -2,6 +2,13 @@ import pool from '../db/index.js';
 import { getActiveWeekGames } from './espn.js';
 import { weekSaturday } from './weekDates.js';
 import {
+  espnCheckDue,
+  isSeasonClosed,
+  latestKnownWeek,
+  recordEspnCheck,
+  withinOddsWindow,
+} from './apiBudget.js';
+import {
   canAttemptOddsSeed,
   fetchOddsApiGames,
   generateMockSpread,
@@ -55,9 +62,19 @@ export function eligibleSeasonEvents(events, season) {
   );
 }
 
-export async function ensureGamesSeeded({ fetchRealOdds = true } = {}) {
+export async function ensureGamesSeeded({ fetchRealOdds = true, now = Date.now() } = {}) {
+  // In the offseason ESPN is only asked about once a week (see apiBudget.js);
+  // in between, answer from what we already have.
+  if (!(await espnCheckDue(now))) return latestKnownWeek();
+
   const { season, week, events } = await getActiveWeekGames();
-  if (events.length === 0) return { season, week };
+
+  // A closed season is over: its bowl / championship-week games can't be picked,
+  // so don't seed them or spend Odds API credits on them — and they aren't "the
+  // next slate", so they don't speed up the offseason checks either.
+  const closed = await isSeasonClosed(season);
+  await recordEspnCheck(closed ? [] : eligibleSeasonEvents(events, season), now);
+  if (events.length === 0 || closed) return { season, week };
 
   const { rows: existing } = await pool.query(
     'SELECT espn_id FROM games WHERE week_number = $1 AND season = $2',
@@ -92,7 +109,13 @@ export async function ensureGamesSeeded({ fetchRealOdds = true } = {}) {
   if (isMockMode()) {
     await seedWithMockSpreads(newEvents, week, season);
   } else if (fetchRealOdds) {
-    await seedWithRealOdds(newEvents, week, season);
+    // Don't price a slate until it's a week out; the weekly/daily ESPN checks
+    // will come back around to it.
+    if (withinOddsWindow(newEvents, now)) {
+      await seedWithRealOdds(newEvents, week, season);
+    } else {
+      console.log(`Not pricing wk ${week} yet — its first kickoff is more than a week away`);
+    }
   }
 
   return { season, week };
