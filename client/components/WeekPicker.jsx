@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext.jsx';
 import SeasonRecap from './SeasonRecap.jsx';
 import { statusNoteLabel } from '../utils/gameStatus.js';
 import { matchesSearch, CONF_ORDER, getConference } from '../utils/conferences.js';
+import { isEtSaturday, etPickDeadline } from '../utils/etTime.js';
 
 function formatSpread(spread) {
   const n = parseFloat(spread);
@@ -167,27 +168,18 @@ export default function WeekPicker() {
     }
   }
 
-  // Countdown to first kickoff
+  // Countdown to the picking deadline: 11:30 AM ET on the day of the first Saturday game
   const deadline = useMemo(() => {
-    const saturdays = games.filter(g => new Date(g.commence_time).getDay() === 6);
+    const saturdays = games.filter(g => isEtSaturday(g.commence_time));
     if (!saturdays.length) return null;
     const firstSaturday = new Date(Math.min(...saturdays.map(g => new Date(g.commence_time))));
-    const dateStr = firstSaturday.toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
-    const [year, month, day] = dateStr.split('-').map(Number);
-    for (const offset of [4, 5]) {
-      const candidate = new Date(Date.UTC(year, month - 1, day, 11 + offset, 30));
-      const easternHour = parseInt(
-        candidate.toLocaleString('en-US', { timeZone: 'America/New_York', hour: '2-digit', hour12: false })
-      );
-      if (easternHour === 11) return candidate;
-    }
-    return null;
+    return etPickDeadline(firstSaturday);
   }, [games]);
 
   // Build conference tabs from games actually present this week, in standard order
   const conferences = useMemo(() => {
     const present = new Set();
-    games.filter(g => new Date(g.commence_time).getDay() === 6).forEach(g => {
+    games.filter(g => isEtSaturday(g.commence_time)).forEach(g => {
       present.add(getConference(g.home_team));
       present.add(getConference(g.away_team));
     });
@@ -196,7 +188,7 @@ export default function WeekPicker() {
 
   const filteredGames = useMemo(() => {
     const list = games.filter(g => {
-      if (new Date(g.commence_time).getDay() !== 6) return false;
+      if (!isEtSaturday(g.commence_time)) return false;
       const homeConf = getConference(g.home_team);
       const awayConf = getConference(g.away_team);
       const matchesConf = activeConf === 'All' || homeConf === activeConf || awayConf === activeConf;
