@@ -4,6 +4,7 @@ import { requireAuth } from '../middleware/auth.js';
 import { coverMargin, currentLine } from '../services/results.js';
 
 import { currentSeason } from '../services/season.js';
+import { isImportedSeason } from '../services/seasonSource.js';
 
 const router = Router();
 
@@ -87,6 +88,7 @@ router.get('/h2h/:userId', requireAuth, async (req, res) => {
          ON hp1.week_number = hp2.week_number AND hp1.season = hp2.season
          AND hp2.user_id = $2
        WHERE hp1.user_id = $1
+         AND hp1.season NOT IN (SELECT DISTINCT season FROM picks)
        ORDER BY season DESC, week_number DESC`,
       [myId, theirId]
     );
@@ -127,7 +129,7 @@ router.get('/picks/:userId', requireAuth, async (req, res) => {
     if (userRows.length === 0) return res.status(404).json({ error: 'User not found' });
     const { username } = userRows[0];
 
-    const isHistorical = season < CURRENT_SEASON;
+    const isHistorical = await isImportedSeason(season, CURRENT_SEASON);
     let picks;
 
     if (isHistorical) {
