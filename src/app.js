@@ -18,9 +18,16 @@ import parlayLinkRoutes from './routes/parlayLink.js';
 import consensusRoutes from './routes/consensus.js';
 import seasonRoutes from './routes/seasons.js';
 import adminRoutes from './routes/admin.js';
+import { parseTrustProxy } from './middleware/trustProxy.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const app = express();
+
+// Behind the cluster gateway the socket peer is a proxy, so the client address is in
+// X-Forwarded-For. Trusting the private ranges (the gateway and tunnel pods) lets Express
+// walk that header back to the first public address, whatever the hop count, and ignore
+// anything a client prepends. Override with TRUST_PROXY if the deployment differs.
+app.set('trust proxy', parseTrustProxy());
 
 app.use(cors({
   origin: process.env.CORS_ORIGIN || 'http://localhost:5173',

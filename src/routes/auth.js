@@ -2,8 +2,13 @@ import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import pool from '../db/index.js';
 import { signToken, setAuthCookie, clearAuthCookie, requireAuth } from '../middleware/auth.js';
+import { loginLimiter } from '../services/loginLimiter.js';
 
 const router = Router();
+
+// Compared against when the username doesn't exist, so an unknown name costs the same
+// bcrypt time as a wrong password and response time doesn't reveal which usernames exist.
+const DUMMY_HASH = '$2b$12$/RgSV76Iu4HXDJGDvQtHxOvzRLuVLMSiTb1HMG/2Kn9OlGCo3pKpW';
 
 // GET /api/auth/me — returns current user from cookie session.
 // Shape it exactly like /login and /register (id, not the token's userId) so the
@@ -29,13 +34,25 @@ router.post('/login', async (req, res) => {
   const { username, password } = req.body;
   if (!username || !password) return res.status(400).json({ error: 'Username and password required' });
 
+  const who = { ip: req.ip, username };
+  const retryAfter = loginLimiter.beginAttempt(who); // takes a slot; released in `finally`
+  if (retryAfter > 0) {
+    res.set('Retry-After', String(retryAfter));
+    return res.status(429).json({
+      error: `Too many failed attempts. Try again in ${Math.ceil(retryAfter / 60)} minute${retryAfter > 60 ? 's' : ''}.`,
+    });
+  }
+
   try {
     // Case-insensitive: phone keyboards capitalize the first letter, and usernames are unique ignoring case.
     const { rows } = await pool.query('SELECT * FROM users WHERE username = $1 COLLATE NOCASE', [username.trim()]);
     const user = rows[0];
-    if (!user || !(await bcrypt.compare(password, user.password_hash))) {
+    const passwordOk = await bcrypt.compare(password, user ? user.password_hash : DUMMY_HASH);
+    if (!user || !passwordOk) {
+      loginLimiter.recordFailure(who);
       return res.status(401).json({ error: 'Invalid username or password' });
     }
+    loginLimiter.recordSuccess(who);
 
     setAuthCookie(res, signToken(user));
     res.json({
@@ -50,6 +67,8 @@ router.post('/login', async (req, res) => {
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'Server error' });
+  } finally {
+    loginLimiter.endAttempt(who);
   }
 });
 
