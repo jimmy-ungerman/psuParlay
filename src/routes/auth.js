@@ -35,7 +35,7 @@ router.post('/login', async (req, res) => {
   if (!username || !password) return res.status(400).json({ error: 'Username and password required' });
 
   const who = { ip: req.ip, username };
-  const retryAfter = loginLimiter.retryAfter(who);
+  const retryAfter = loginLimiter.beginAttempt(who); // takes a slot; released in `finally`
   if (retryAfter > 0) {
     res.set('Retry-After', String(retryAfter));
     return res.status(429).json({
@@ -67,6 +67,8 @@ router.post('/login', async (req, res) => {
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'Server error' });
+  } finally {
+    loginLimiter.endAttempt(who);
   }
 });
 

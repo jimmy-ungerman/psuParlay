@@ -10,9 +10,9 @@ const { initDb, query } = await import('../src/db/index.js');
 const { loginLimiter } = await import('../src/services/loginLimiter.js');
 
 let server;
-const login = async (username, password) => {
+const login = async (username, password, headers = {}) => {
   const res = await fetch(`${server.baseUrl}/api/auth/login`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username, password }),
+    method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify({ username, password }),
   });
   return { status: res.status, retryAfter: res.headers.get('retry-after'), body: await res.json() };
 };
@@ -21,6 +21,9 @@ before(async () => {
   await initDb();
   const hash = bcrypt.hashSync('right-password', 4);
   query(`INSERT INTO users (id, username, password_hash) VALUES (1, 'ann', $1), (2, 'bob', $1)`, [hash]);
+  // Cost 12, like prod: slow enough that overlapping logins really do overlap.
+  query(`INSERT INTO users (id, username, password_hash) VALUES (3, 'slow', $1)`, [bcrypt.hashSync('right-password', 12)]);
+  for (let i = 0; i < 20; i++) query(`INSERT INTO users (username, password_hash) VALUES ($1, $2)`, [`guess${i}`, hash]);
   server = await startServer(app);
 });
 after(async () => { await server.close(); cleanupDb(); });
@@ -61,6 +64,32 @@ describe('POST /api/auth/login throttle', () => {
   test('requests missing a field are rejected without counting against anyone', async () => {
     for (let i = 0; i < 8; i++) assert.equal((await login('ann', '')).status, 400);
     assert.equal((await login('ann', 'right-password')).status, 200);
+  });
+});
+
+describe('overlapping logins', () => {
+  test('six simultaneous wrong guesses on one account: five are tried, the sixth is refused up front', async () => {
+    const results = await Promise.all(Array.from({ length: 6 }, () => login('slow', 'nope')));
+    const statuses = results.map(r => r.status).sort();
+    assert.deepEqual(statuses, [401, 401, 401, 401, 401, 429]);
+  });
+});
+
+describe('the throttle keys on the real client behind the gateway', () => {
+  // A public client, then the private proxy hop the gateway appends.
+  const via = (client, spoof = '') => ({ 'X-Forwarded-For': `${spoof}${client}, 10.42.1.7` });
+
+  test('twenty failures from one forwarded address lock that address, not everyone', async () => {
+    for (let i = 0; i < 20; i++) assert.equal((await login(`guess${i}`, 'nope', via('203.0.113.9'))).status, 401);
+
+    const blocked = await login('ann', 'right-password', via('203.0.113.9'));
+    assert.equal(blocked.status, 429);
+    assert.equal((await login('ann', 'nope', via('198.51.100.8'))).status, 401, 'a different client is not affected');
+  });
+
+  test('a client-supplied leading X-Forwarded-For entry does not dodge the limit', async () => {
+    for (let i = 0; i < 20; i++) await login(`guess${i}`, 'nope', via('203.0.113.9', `${i}.${i}.${i}.${i}, `));
+    assert.equal((await login('ann', 'right-password', via('203.0.113.9', '6.6.6.6, '))).status, 429);
   });
 });
 

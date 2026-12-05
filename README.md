@@ -53,7 +53,7 @@ The frontend runs on `http://localhost:5173`, proxying `/api` to Express on `:30
 | `ODDS_API_KEY` | The Odds API key for real spreads; leave empty for mock mode |
 | `DB_PATH` | Path to SQLite database (default: `./data/psuparlay.db`) |
 | `PORT` | Express port (default: `3001`) |
-| `TRUST_PROXY` | Which proxies' `X-Forwarded-For` to trust for the client IP, used by the login throttle (default: `loopback, linklocal, uniquelocal`, i.e. private ranges; see [Express `trust proxy`](https://expressjs.com/en/guide/behind-proxies.html)) |
+| `TRUST_PROXY` | Which proxies' `X-Forwarded-For` to trust for the client IP, used by the login throttle (default: `loopback, linklocal, uniquelocal`, i.e. private ranges. A hop count is a plain number such as `1`; `true` and `false` are accepted too. See [Express `trust proxy`](https://expressjs.com/en/guide/behind-proxies.html)) |
 
 ### Production
 
