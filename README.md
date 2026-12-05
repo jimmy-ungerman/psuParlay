@@ -53,6 +53,7 @@ The frontend runs on `http://localhost:5173`, proxying `/api` to Express on `:30
 | `ODDS_API_KEY` | The Odds API key for real spreads; leave empty for mock mode |
 | `DB_PATH` | Path to SQLite database (default: `./data/psuparlay.db`) |
 | `PORT` | Express port (default: `3001`) |
+| `TRUST_PROXY` | Which proxies' `X-Forwarded-For` to trust for the client IP, used by the login throttle (default: `loopback, linklocal, uniquelocal`, i.e. private ranges; see [Express `trust proxy`](https://expressjs.com/en/guide/behind-proxies.html)) |
 
 ### Production
 
@@ -125,6 +126,6 @@ The first user to register becomes the admin. Everyone else needs an invite link
 
 - **Backend:** Node.js + Express, SQLite (WAL mode)
 - **Frontend:** React 18 + Vite + Tailwind CSS
-- **Auth:** JWT in httpOnly cookies, invite-only registration
+- **Auth:** JWT in httpOnly cookies, invite-only registration; failed logins are throttled (5 per username or 20 per IP in 5 minutes, then a 5-minute lockout, in memory)
 - **Scores:** ESPN unofficial scoreboard API
 - **Spreads:** [The Odds API](https://the-odds-api.com)

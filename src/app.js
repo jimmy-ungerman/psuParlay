@@ -22,6 +22,12 @@ import adminRoutes from './routes/admin.js';
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const app = express();
 
+// Behind the cluster gateway the socket peer is a proxy, so the client address is in
+// X-Forwarded-For. Trusting the private ranges (the gateway and tunnel pods) lets Express
+// walk that header back to the first public address, whatever the hop count, and ignore
+// anything a client prepends. Override with TRUST_PROXY if the deployment differs.
+app.set('trust proxy', process.env.TRUST_PROXY || 'loopback, linklocal, uniquelocal');
+
 app.use(cors({
   origin: process.env.CORS_ORIGIN || 'http://localhost:5173',
   credentials: true,
