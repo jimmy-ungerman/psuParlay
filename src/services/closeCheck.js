@@ -59,7 +59,9 @@ async function checkLive(season) {
     const final = p.status === 'complete';
     const expected = final ? calculateResult(p, p) : null;
 
-    if (p.result === 'pending') {
+    if (p.result === 'void') {
+      // A canceled game's pick is out of the record; nothing to regrade.
+    } else if (p.result === 'pending') {
       if (final && expected !== 'pending') f.pending_on_final.items.push({ ...item, expected });
       else if (final) f.no_line.items.push(item);
       else f.pending.items.push(item);

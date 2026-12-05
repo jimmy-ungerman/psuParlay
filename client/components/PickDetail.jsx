@@ -21,6 +21,7 @@ const BADGES = {
 // "covered by 3.5" / "missed by 0.5" / "push"; nothing until the pick settles.
 export function marginText(pick) {
   if (pick.result === 'push') return 'push';
+  if (pick.result === 'void') return 'void — game canceled';
   if (pick.margin === null || pick.margin === undefined) return null;
   if (pick.result !== 'win' && pick.result !== 'loss') return null;
   const n = Math.round(Math.abs(pick.margin) * 10) / 10;

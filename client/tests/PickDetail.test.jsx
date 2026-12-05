@@ -33,3 +33,9 @@ test('historical rows use the same margin field', () => {
   render(<PickDetail pick={hist} isHistorical />);
   expect(screen.getByText('covered by 27.5')).toBeTruthy();
 });
+
+test('a pick on a canceled game says it was voided, with no margin', () => {
+  render(<PickDetail pick={live({ result: 'void', margin: null, game_status: 'scheduled' })} isHistorical={false} />);
+  expect(screen.getByText('void — game canceled')).toBeTruthy();
+  expect(screen.queryByText(/covered by|missed by/)).toBeNull();
+});

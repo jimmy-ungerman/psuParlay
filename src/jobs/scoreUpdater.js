@@ -5,7 +5,7 @@ import { calculateResult, getPickDeadline } from '../services/results.js';
 import { fetchOddsApiGames, fluctuateSpread, isMockMode, teamsMatch } from '../services/odds.js';
 import { ensureGamesSeeded } from '../services/schedule.js';
 import { nextGameState } from '../services/gameState.js';
-import { dropPicksForPostponedGame } from '../services/postponement.js';
+import { dropPicksForPostponedGame, voidPicksForCanceledGame } from '../services/postponement.js';
 import { recordJobFailure, recordJobSuccess } from '../services/healthState.js';
 // Saturday 10 AM ET through the end of Sunday: update scores and resolve picks
 // every 5 min (keeps the slip's live scores current). Games are Saturday-only
@@ -145,6 +145,8 @@ export async function updateScores() {
     if (next.statusNote && next.statusNote !== game.status_note) {
       await dropPicksForPostponedGame(game, next.statusNote);
     }
+    // Canceled after the lock: the pick can never grade, so void it.
+    await voidPicksForCanceledGame(game, next.statusNote);
 
     const wasScheduled = game.status === 'scheduled';
     const updatedGame = { ...game, status: next.status, home_score: next.homeScore, away_score: next.awayScore };

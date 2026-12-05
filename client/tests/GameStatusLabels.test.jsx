@@ -93,3 +93,9 @@ test('pick sheet: a normal live game still says Live', async () => {
   await renderSheet({});
   expect(screen.getByText('Live')).toBeTruthy();
 });
+
+test('slip: a pick on a canceled game is marked void and is not a live leg', async () => {
+  const slip = await renderSlip(pick({ result: 'void', game_status: 'scheduled', game_status_note: 'canceled', home_score: null, away_score: null }));
+  expect(slip.legMark().textContent).toBe('V');
+  expect(slip.pulsing()).toBe(false);
+});

@@ -1,5 +1,6 @@
 // Shown when all picks for a week are settled (no pending results)
-export default function WeekRecap({ picks, allTimeRecord }) {
+export default function WeekRecap({ picks: allPicks, allTimeRecord }) {
+  const picks = allPicks?.filter(p => p.result !== 'void'); // canceled game: the leg is out
   if (!picks || picks.length === 0) return null;
   if (picks.some(p => p.result === 'pending')) return null;
 

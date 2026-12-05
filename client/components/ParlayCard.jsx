@@ -12,7 +12,8 @@ function formatSpread(spread) {
   return n > 0 ? `+${n}` : `${n}`;
 }
 
-function getParlayResult(picks) {
+function getParlayResult(allPicks) {
+  const picks = allPicks.filter(p => p.result !== 'void'); // canceled game: the leg is out
   if (picks.length === 0) return null;
   const settled = picks.filter(p => p.result !== 'pending');
   if (settled.length === 0) return 'pending';
@@ -43,6 +44,7 @@ function Leg({ who, bet, result, gameStatus, statusNote, detail }) {
   if (result === 'win') mark = <span className="mark w">W</span>;
   else if (result === 'loss') mark = <span className="mark l">L</span>;
   else if (result === 'push') mark = <span className="mark">P</span>;
+  else if (result === 'void') mark = <span className="mark">V</span>;
   // Delayed / postponed: say so (no pulsing dot — the game isn't being played right now).
   else if (noteLabel) mark = <span className="mark live">{noteLabel}</span>;
   else if (live) mark = <span className="mark live"><span className="dot pulse-dot" />Live</span>;

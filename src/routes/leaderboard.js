@@ -277,12 +277,15 @@ router.get('/history', requireAuth, async (req, res) => {
 
     const history = byWeek(rows).map(([week_number, picks]) => {
       applyWeekBadges(picks);
-      const settled = picks.filter(p => p.result !== 'pending');
-      const wins = picks.filter(p => p.result === 'win').length;
+      // A voided leg (canceled game) is out of the parlay.
+      const legs = picks.filter(p => p.result !== 'void');
+      const settled = legs.filter(p => p.result !== 'pending');
+      const wins = legs.filter(p => p.result === 'win').length;
       const parlayResult =
-        settled.length === 0 ? 'pending'
-        : picks.some(p => p.result === 'loss') ? 'loss'
-        : settled.length === picks.length && wins === picks.length ? 'win'
+        legs.length === 0 ? 'void'
+        : settled.length === 0 ? 'pending'
+        : legs.some(p => p.result === 'loss') ? 'loss'
+        : settled.length === legs.length && wins === legs.length ? 'win'
         : 'push';
 
       return { week_number, season, picks, parlay_result: parlayResult, is_historical: false };
