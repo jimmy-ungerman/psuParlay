@@ -8,6 +8,7 @@ import {
   recordEspnCheck,
   withinOddsWindow,
 } from './apiBudget.js';
+import { dropPicksForPostponedGame } from './postponement.js';
 import {
   canAttemptOddsSeed,
   fetchOddsApiGames,
@@ -77,7 +78,7 @@ export async function ensureGamesSeeded({ fetchRealOdds = true, now = Date.now()
   if (events.length === 0 || closed) return { season, week };
 
   const { rows: existing } = await pool.query(
-    'SELECT espn_id FROM games WHERE week_number = $1 AND season = $2',
+    'SELECT id, espn_id, status, status_note, commence_time, home_team, away_team FROM games WHERE week_number = $1 AND season = $2',
     [week, season]
   );
   const existingIds = new Set(existing.map(r => r.espn_id));
@@ -104,6 +105,8 @@ export async function ensureGamesSeeded({ fetchRealOdds = true, now = Date.now()
     );
   }
 
+  await syncPreGameNotes(events, existing, now);
+
   if (newEvents.length === 0) return { season, week };
 
   if (isMockMode()) {
@@ -119,6 +122,22 @@ export async function ensureGamesSeeded({ fetchRealOdds = true, now = Date.now()
   }
 
   return { season, week };
+}
+
+// Games that haven't kicked off: keep their postponed/canceled/delayed label in
+// step with ESPN, and if one is postponed or canceled before picks lock, drop the
+// picks on it. This runs off the scoreboard the seeding check already fetches, so
+// a Wednesday postponement is caught without waiting for the Saturday score job.
+async function syncPreGameNotes(events, existing, now) {
+  const byEspnId = new Map(existing.map(g => [g.espn_id, g]));
+  for (const e of events) {
+    const game = byEspnId.get(e.espnId);
+    if (!game || game.status !== 'scheduled') continue; // started or finished: the score job owns it
+    const note = e.statusNote ?? null;
+    if (note === (game.status_note ?? null)) continue;
+    await pool.query('UPDATE games SET status_note = $1 WHERE id = $2', [note, game.id]);
+    await dropPicksForPostponedGame(game, note, now);
+  }
 }
 
 async function seedWithMockSpreads(events, week, season) {
