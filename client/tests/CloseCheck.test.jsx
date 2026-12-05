@@ -21,7 +21,7 @@ test('shows each finding with its count and the picks involved', async () => {
       { level: 'error', code: 'grade_mismatch', text: "The stored result differs from a regrade against the game's line",
         items: [{ id: 33, who: 'SammyBigBeans', week: 2, pick: 'Illinois State Redbirds -3', stored: 'loss', expected: 'win' }] },
       { level: 'note', code: 'after_lock', text: 'Created after the game locked (a late or backfilled pick)',
-        items: [{ id: 39, who: 'Tanner', week: 2, pick: 'Under 48.5' }, { id: 40, who: 'Jobin69', week: 2, pick: 'Syracuse Orange -3.5' }] },
+        items: [{ id: 39, who: 'Tanner', week: 2, pick: 'Under 48.5', by_admin_tool: true }, { id: 40, who: 'Jobin69', week: 2, pick: 'Syracuse Orange -3.5', by_admin_tool: false }] },
     ],
     summary: { errors: 1, warnings: 0, notes: 2 },
   }));
@@ -30,6 +30,8 @@ test('shows each finding with its count and the picks involved', async () => {
   expect(screen.getByText(/SammyBigBeans.*wk 2.*Illinois State Redbirds -3.*stored loss, line says win/)).toBeTruthy();
   expect(screen.getByText(/Created after the game locked/)).toBeTruthy();
   expect(screen.getAllByText(/Tanner|Jobin69/).length).toBe(2);
+  expect(screen.getByText(/Tanner.*added with the admin tool/)).toBeTruthy();
+  expect(screen.getByText(/Jobin69/).textContent).not.toMatch(/admin tool/);
   expect(screen.queryByText(/check out/)).toBeNull(); // not "all clear"
 });
 

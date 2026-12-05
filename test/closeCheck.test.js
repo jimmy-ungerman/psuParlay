@@ -21,14 +21,14 @@ const finding = (body, code) => body.findings.find(f => f.code === code);
 const KICKOFF = '2026-10-03T16:00:00Z';
 let n = 0;
 // One game; home wins 30-20, home line -3 (so a home pick covers by 7, an away pick misses).
-function addPick({ userId = 2, week = 1, side = 'home', result, status = 'complete', spread = -3, createdAt = '2026-10-02 12:00:00' }) {
+function addPick({ userId = 2, week = 1, side = 'home', result, status = 'complete', spread = -3, createdAt = '2026-10-02 12:00:00', addedBy = null }) {
   n++;
   query(`INSERT INTO games (espn_id, home_team, away_team, home_spread, total, commence_time, week_number, season, status, home_score, away_score)
          VALUES ($1, 'Ohio State Buckeyes', 'Michigan Wolverines', $2, 50, $3, $4, 2026, $5, $6, $7)`,
     [`g${n}`, spread, KICKOFF, week, status, status === 'complete' ? 30 : null, status === 'complete' ? 20 : null]);
   const gid = query('SELECT id FROM games WHERE espn_id = $1', [`g${n}`]).rows[0].id;
-  query(`INSERT INTO picks (user_id, game_id, week_number, season, picked_team, result, created_at)
-         VALUES ($1,$2,$3,2026,$4,$5,$6)`, [userId, gid, week, side, result, createdAt]);
+  query(`INSERT INTO picks (user_id, game_id, week_number, season, picked_team, result, created_at, added_by)
+         VALUES ($1,$2,$3,2026,$4,$5,$6,$7)`, [userId, gid, week, side, result, createdAt, addedBy]);
   return query('SELECT last_insert_rowid() AS id').rows[0].id;
 }
 
@@ -93,11 +93,13 @@ describe('a live season', () => {
 
   test('picks created after their game locked are a note (not an error)', async () => {
     addPick({ result: 'win', createdAt: '2026-10-03 18:00:00' });                       // 2 PM ET: after the lock
-    addPick({ userId: 3, side: 'away', result: 'loss', week: 2, createdAt: '2026-10-10 18:00:00' });
+    addPick({ userId: 3, side: 'away', result: 'loss', week: 2, createdAt: '2026-10-10 18:00:00', addedBy: 1 });
     const { body } = await check(2026);
     const f = finding(body, 'after_lock');
     assert.equal(f.level, 'note');
     assert.deepEqual(f.items.map(i => [i.who, i.week]), [['ann', 1], ['bob', 2]]);
+    // bob's was added with the admin tool (picks.added_by); ann's was entered some other way
+    assert.deepEqual(f.items.map(i => i.by_admin_tool), [false, true]);
     assert.deepEqual(body.summary, { errors: 0, warnings: 0, notes: 2 });
   });
 

@@ -35,7 +35,7 @@ export async function closeCheck(season) {
 
 async function checkLive(season) {
   const { rows } = await pool.query(
-    `SELECT p.id, u.username, p.week_number, p.picked_team, p.result, p.created_at,
+    `SELECT p.id, u.username, p.week_number, p.picked_team, p.result, p.created_at, p.added_by,
             g.home_team, g.away_team, g.home_score, g.away_score, g.home_spread, g.total, g.status, g.commence_time
      FROM picks p
      JOIN users u ON u.id = p.user_id
@@ -51,7 +51,7 @@ async function checkLive(season) {
     not_final: { level: 'error', code: 'not_final', text: 'Graded, but the game is not final', items: [] },
     no_line: { level: 'error', code: 'no_line', text: 'The game is final but has no line to grade against', items: [] },
     pending: { level: 'warn', code: 'pending', text: 'Still unsettled: the game has not been played', items: [] },
-    after_lock: { level: 'note', code: 'after_lock', text: 'Created after the game locked (a late or backfilled pick)', items: [] },
+    after_lock: { level: 'note', code: 'after_lock', text: 'Created after the game locked (late or backfilled)', items: [] },
   };
 
   for (const p of rows) {
@@ -73,7 +73,7 @@ async function checkLive(season) {
 
     const lock = getPickDeadline(p.commence_time);
     if (lock && new Date(`${p.created_at.replace(' ', 'T')}Z`) >= lock) {
-      f.after_lock.items.push({ ...item, created_at: p.created_at });
+      f.after_lock.items.push({ ...item, created_at: p.created_at, by_admin_tool: p.added_by != null });
     }
   }
 

@@ -9,7 +9,7 @@ const STYLE = {
 
 function itemLine(i) {
   const grade = i.stored ? `  stored ${i.stored}${i.expected ? `, line says ${i.expected}` : ''}` : '';
-  return `${i.who} · wk ${i.week} · ${i.pick}${grade}`;
+  return `${i.who} · wk ${i.week} · ${i.pick}${grade}${i.by_admin_tool ? ' · added with the admin tool' : ''}`;
 }
 
 // What to look at before closing out a season (admin only; the server enforces it).
