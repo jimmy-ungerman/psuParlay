@@ -15,6 +15,7 @@ mock.module('../src/services/espn.js', {
   namedExports: {
     getActiveWeekGames: async () => board,
     fetchLiveScores: async () => [],
+    fetchLiveEvents: async () => [],
   },
 });
 

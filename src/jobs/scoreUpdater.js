@@ -1,6 +1,6 @@
 import { schedule } from 'node-cron';
 import pool from '../db/index.js';
-import { fetchLiveScores } from '../services/espn.js';
+import { fetchLiveScores, fetchLiveEvents } from '../services/espn.js';
 import { calculateResult, getPickDeadline } from '../services/results.js';
 import { fetchOddsApiGames, fluctuateSpread, isMockMode, teamsMatch } from '../services/odds.js';
 import { ensureGamesSeeded } from '../services/schedule.js';
@@ -102,6 +102,14 @@ function pickStillOpen(game) {
 // scoreboard — on every tick, forever.
 const SCORE_POLL_WINDOW_DAYS = 8;
 
+// A game with a pick still pending is followed past that window: ESPN can move a game
+// weeks later (it keeps its original `commence_time`, which drives the pick deadline and
+// the Saturday check), and the pick can't grade until it is played. These are looked up
+// by event id, since the original week's scoreboard no longer lists a moved game. The
+// follow ends when the pick settles (graded, or voided if the game is canceled) or after
+// this many days, so a game ESPN never resolves can't be polled forever.
+const RESCHEDULE_FOLLOW_DAYS = 120;
+
 export async function updateScores() {
   // Cancellations already on record settle without waiting on ESPN or the polling window.
   await voidPicksOnRecordedCancellations();
@@ -111,19 +119,31 @@ export async function updateScores() {
     // pending (a season closed with unsettled picks) or voided (it regrades if the
     // canceled game turns out to have a real final); otherwise nothing depends
     // on their score, so don't ask ESPN about them.
-    `SELECT * FROM games
-     WHERE status != 'complete' AND espn_id IS NOT NULL
-       AND datetime(commence_time) >= datetime('now', $1)
-       AND (season NOT IN (SELECT season FROM season_closures)
-            OR id IN (SELECT game_id FROM picks WHERE result IN ('pending', 'void')))`,
-    [`-${SCORE_POLL_WINDOW_DAYS} days`]
+    `SELECT g.*, EXISTS (SELECT 1 FROM picks p WHERE p.game_id = g.id AND p.result = 'pending') AS has_pending,
+            datetime(g.commence_time) >= datetime('now', $1) AS in_window
+     FROM games g
+     WHERE g.status != 'complete' AND g.espn_id IS NOT NULL
+       AND (datetime(g.commence_time) >= datetime('now', $1)
+            OR (datetime(g.commence_time) >= datetime('now', $2)
+                AND EXISTS (SELECT 1 FROM picks p WHERE p.game_id = g.id AND p.result = 'pending')))
+       AND (g.season NOT IN (SELECT season FROM season_closures)
+            OR g.id IN (SELECT game_id FROM picks WHERE result IN ('pending', 'void')))`,
+    [`-${SCORE_POLL_WINDOW_DAYS} days`, `-${RESCHEDULE_FOLLOW_DAYS} days`]
   );
   if (games.length === 0) return;
 
+  // Recent games come off their week's scoreboard (one request per week).
+  const recent = games.filter(g => g.in_window);
   const weeks = [...new Map(
-    games.map(g => [`${g.season}-${g.week_number}`, { season: g.season, week: g.week_number }])
+    recent.map(g => [`${g.season}-${g.week_number}`, { season: g.season, week: g.week_number }])
   ).values()];
-  const liveData = await fetchLiveScores(games.map(g => g.espn_id), weeks);
+  const liveData = recent.length > 0 ? await fetchLiveScores(recent.map(g => g.espn_id), weeks) : [];
+
+  // Anything with a pick riding on it that the board didn't return (older than the window,
+  // or moved off its original week) is looked up by event id.
+  const found = new Set(liveData.map(l => l.espnId));
+  const lookups = games.filter(g => g.has_pending && !found.has(g.espn_id));
+  if (lookups.length > 0) liveData.push(...await fetchLiveEvents(lookups.map(g => g.espn_id)));
 
   for (const live of liveData) {
     const game = games.find(g => g.espn_id === live.espnId);

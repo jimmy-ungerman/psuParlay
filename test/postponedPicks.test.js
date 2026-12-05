@@ -13,7 +13,7 @@ const AFTER_LOCK = Date.parse('2099-10-10T17:00:00Z');    // Saturday, after 11:
 let board;
 const live = [];
 mock.module('../src/services/espn.js', {
-  namedExports: { getActiveWeekGames: async () => board, fetchLiveScores: async () => live },
+  namedExports: { getActiveWeekGames: async () => board, fetchLiveScores: async () => live, fetchLiveEvents: async () => [] },
 });
 const jobs = {};
 mock.module('node-cron', { namedExports: { schedule: (expr, fn) => { jobs[expr] = fn; } } });

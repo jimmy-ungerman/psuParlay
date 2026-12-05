@@ -128,6 +128,29 @@ export async function fetchLiveScores(espnIds, weeks = []) {
   return [...byId.values()];
 }
 
+// One game by ESPN id, from the summary endpoint. Unlike a week's scoreboard it finds
+// the game wherever ESPN has it now, so a game that was moved to a later week (or has
+// no week yet) is still reachable. The summary's header carries the same competition
+// fields the scoreboard does (status, competitors with scores, conference group), so it
+// goes through the same parser; it just has no rankings, which the score job doesn't use.
+export async function getEventById(espnId) {
+  const res = await axios.get(`${ESPN_BASE}/summary`, { params: { event: espnId }, timeout: 10000 });
+  const header = res.data?.header;
+  const comp = header?.competitions?.[0];
+  if (!header?.id || !comp) return null;
+  return parseEvent({ id: String(header.id), date: comp.date, competitions: header.competitions });
+}
+
+// Scores for games looked up one at a time (see getEventById). A failed lookup is
+// logged and skipped, like a failed week board, so one bad id can't sink the rest.
+export async function fetchLiveEvents(espnIds) {
+  const events = await Promise.all(espnIds.map(id => getEventById(id).catch(err => {
+    console.error(`ESPN event fetch failed (${id}):`, err.message);
+    return null;
+  })));
+  return events.filter(Boolean);
+}
+
 function parseScoreboard(data) {
   const season = data.season?.year || new Date().getFullYear();
   const week = data.week?.number || 1;
