@@ -47,6 +47,34 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
+  smoke:
+    name: Smoke test image
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      # Reads the layer cache the Build image job writes, so this is not a second cold build.
+      - name: Build (load into local Docker)
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          load: true
+          tags: psu-parlay:smoke
+          cache-from: type=gha
+
+      # Boots the built image and hits the probes, the SPA and an authenticated route.
+      # Catches what unit tests cannot: a Dockerfile COPY that misses a file, a probe path
+      # that no longer exists, a migration that fails on boot.
+      - run: scripts/smoke.sh
+        env:
+          SMOKE_IMAGE: psu-parlay:smoke
+
   preview:
     name: Release preview
     runs-on: ubuntu-latest
