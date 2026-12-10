@@ -14,9 +14,10 @@ describe('getConference', () => {
     expect(getConference('  Michigan Wolverines ')).toBe('Big Ten');
   });
 
-  test('ignores accents, so both San Jose spellings agree', () => {
-    expect(getConference('San Jose State Spartans')).toBe('Mtn West');
-    expect(getConference('San José State Spartans')).toBe('Mtn West');
+  test('ignores accents', () => {
+    // Both real San Jose spellings are listed in TEAMS, so they never test the
+    // normalizer. An accent that no listed key has only resolves when folded away.
+    expect(getConference('Sán Jose State Spartans')).toBe('Mtn West');
   });
 
   test('an unknown or missing team is Other', () => {

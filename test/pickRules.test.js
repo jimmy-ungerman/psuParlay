@@ -69,10 +69,10 @@ describe('the first to claim a game locks it for everyone else', () => {
 
   test('two players claiming the same game at the same time: one wins, one is refused', async () => {
     // Behavioural guarantee: however the two requests interleave, exactly one
-    // pick lands on the game. (The claim check is a SELECT then an INSERT with
-    // no async work between, and node:sqlite is synchronous, so in practice the
-    // first request's check→write finishes before the second handler runs — but
-    // this pins the guarantee either way.)
+    // pick lands on the game. This does not prove the claim is atomic: it is a
+    // SELECT then an INSERT with no unique constraint on game_id, and it only
+    // holds because node:sqlite is synchronous and each handler finishes on
+    // microtasks before the next request is parsed.
     const gid = addGame();
     const [a, b] = await Promise.all([
       call('POST', '/api/picks', ann, { gameId: gid, pickedTeam: 'home' }),
@@ -100,6 +100,15 @@ describe('when a pick is refused outright', () => {
     const res = await call('POST', '/api/picks', ann, { gameId: gid, pickedTeam: 'home' });
     assert.equal(res.status, 400);
     assert.match(res.body.error, /deadline/i);
+    assert.equal(picksOf(2).length, 0);
+  });
+
+  test('only Saturday games take picks', async () => {
+    // Sunday noon ET, with the deadline still far in the future
+    const sunday = addGame({ kickoff: '2099-10-11T16:00:00Z' });
+    const res = await call('POST', '/api/picks', ann, { gameId: sunday, pickedTeam: 'home' });
+    assert.equal(res.status, 400);
+    assert.match(res.body.error, /Saturday/);
     assert.equal(picksOf(2).length, 0);
   });
 
