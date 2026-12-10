@@ -54,7 +54,8 @@ test('an Auckland viewer still gets the Saturday-night game and its 11:30 AM ET 
 
   const huskies = async () => (await screen.findByText('Washington Huskies')).closest('button');
   expect((await huskies()).disabled).toBe(false);
-  expect(screen.getByText('Pick deadline')).toBeTruthy();
+  // Countdown sets its state in an effect, so the label lands a render after the button.
+  expect(await screen.findByText('Pick deadline')).toBeTruthy();
 
   await act(async () => { vi.advanceTimersByTime(3000); });
   expect((await huskies()).disabled).toBe(true);
