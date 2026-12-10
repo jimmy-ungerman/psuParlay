@@ -47,6 +47,20 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
+  smoke:
+    name: Smoke test image
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@v7
+
+      # Boots the built image and hits the probes, the SPA and an authenticated route.
+      # Catches what unit tests cannot: a Dockerfile COPY that misses a file, a probe path
+      # that no longer exists, a migration that fails on boot.
+      - run: scripts/smoke.sh
+
   preview:
     name: Release preview
     runs-on: ubuntu-latest

@@ -18,11 +18,17 @@ npm run build        # build the frontend to dist/
 npm start            # production server (serves dist/)
 npm test             # server tests (node:test, test/) then component tests (vitest, client/tests/)
 npm run import-2025  # import a season's games from ESPN
+npm run smoke        # build the Docker image, boot it, check probes, SPA and an authed route (needs Docker)
+npm run smoke:prod   # same, on a read-only copy of the production database (needs kubectl access)
 ```
 
 Copy `.env.example` to `.env` first. Leave `ODDS_API_KEY` empty to use mock spreads.
 
 Vite serves the UI on `:5173` and proxies `/api` to Express on `:3001`. Neither port falls back to a free one, so a second checkout running at the same time needs its own `PORT` (in `.env`) and its own Vite port and proxy target (`vite.config.js`).
+
+### Deploy smoke tests
+
+`scripts/smoke.sh` is the check that the image works as deployed, which `npm test` cannot tell you because it imports `src/` directly. CI runs it on every PR (the `Smoke test image` job). Run `npm run smoke:prod` before merging anything that touches `src/db/`, the Dockerfile or startup: it streams the live SQLite files out of `psu-parlay-0` with a read-only `tar`, then boots the new image on that copy and checks the migrated database with `integrity_check`. It is local only; production data does not go into CI. Seed copies with `docker cp`, not a bind mount: Docker Desktop on macOS does not share `/var/folders`, so a bind mount there is an empty directory and the app would quietly create a fresh database.
 
 ## How it works
 

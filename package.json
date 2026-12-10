@@ -7,7 +7,9 @@
     "start": "node src/index.js",
     "dev": "node --watch src/index.js",
     "test": "node --test --experimental-test-module-mocks test/ && vitest run",
-    "import-2025": "node scripts/import-2025.js"
+    "import-2025": "node scripts/import-2025.js",
+    "smoke": "scripts/smoke.sh",
+    "smoke:prod": "scripts/smoke-prod.sh"
   },
   "dependencies": {
     "@prometheus-io/client": "^0.16.1",
