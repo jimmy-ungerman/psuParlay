@@ -9,6 +9,9 @@
 #
 # Unit tests import src/ directly, so they never see a Dockerfile that forgot to COPY a file,
 # a probe path that no longer exists, or a migration that fails on real data. This does.
+#
+# Needs docker, curl and openssl. SMOKE_DB runs also need the sqlite3 CLI on the host (it is
+# preinstalled on macOS and on GitHub's ubuntu runners).
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -114,6 +117,7 @@ fi
 check "authenticated /api/auth/me" 200 /api/auth/me -H "Cookie: token=$token"
 check "authenticated /api/leaderboard" 200 /api/leaderboard -H "Cookie: token=$token"
 check "authenticated /api/leaderboard/seasons" 200 /api/leaderboard/seasons -H "Cookie: token=$token"
+check "authenticated /api/seasons/2025/status" 200 /api/seasons/2025/status -H "Cookie: token=$token"
 
 # Still serving after all of that, and nothing crashed on the way.
 [[ "$(docker inspect -f '{{.State.Running}}' "$name")" == "true" ]] || fail "container died during the checks"
@@ -126,6 +130,8 @@ if [[ -n "${SMOKE_DB:-}" ]]; then
   out="$(mktemp -d)"
   docker stop "$name" >/dev/null
   docker cp "$name:/app/data/psuparlay.db" "$out/psuparlay.db"
+  # Migrations may still sit in the WAL; without it the check would read the pre-migration file.
+  docker cp "$name:/app/data/psuparlay.db-wal" "$out/psuparlay.db-wal" 2>/dev/null || true
   [[ "$(sqlite3 "$out/psuparlay.db" 'PRAGMA integrity_check')" == "ok" ]] \
     || { rm -rf "$out"; fail "database copy failed integrity_check after migration"; }
   rm -rf "$out"
