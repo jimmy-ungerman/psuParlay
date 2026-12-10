@@ -121,7 +121,7 @@ describe('when consensus tips', () => {
   test('a pick is not cleared after the deadline, even if consensus tips', async () => {
     // Past kickoff: the vote route still accepts votes (status is scheduled),
     // but the deadline guard must keep the pick.
-    const gid = addPsuGame({ kickoff: '2026-10-03T19:00:00Z' });
+    const gid = addPsuGame({ kickoff: '2020-10-03T19:00:00Z' });
     query(`INSERT INTO picks (user_id, game_id, week_number, season, picked_team, result) VALUES (2, $1, 5, 2031, 'home', 'pending')`, [gid]);
 
     await vote(bob, 'yes');

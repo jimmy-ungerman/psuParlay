@@ -24,7 +24,7 @@ async function call(method, path, user, body) {
 // Saturday kickoffs (ET). The far-future one still has an open deadline;
 // the past one locked long ago.
 const FUTURE_SAT = '2099-10-10T16:00:00Z';
-const PAST_SAT = '2026-10-03T19:00:00Z';
+const PAST_SAT = '2020-10-03T19:00:00Z';
 
 let n = 0;
 function addGame({ season = 2031, week = 2, kickoff = FUTURE_SAT, total = 50 } = {}) {
