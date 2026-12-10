@@ -53,9 +53,17 @@ if [[ -n "${SMOKE_DB:-}" ]]; then
   docker rm "$name-seed" >/dev/null
 fi
 
+# Match the live volume: /app/data is root:1000 mode 2775 and the DB files belong to uid 1000
+# (the pod's fsGroup). Without this a root-owned volume would make the hardened run fail.
+docker run --rm --user 0 -v "$vol:/app/data" --entrypoint sh "$image" -c \
+  'chown 0:1000 /app/data && chmod 2775 /app/data && find /app/data -mindepth 1 -exec chown 1000:1000 {} +'
+
 # NODE_ENV=production comes from the image, so a missing or placeholder JWT_SECRET fails
-# the boot here exactly as it would in the cluster. TRUST_PROXY and PORT mirror the HelmRelease.
+# the boot here exactly as it would in the cluster.
+# Hardened the way the HelmRelease runs it: non-root, read-only root filesystem, no capabilities.
+# Only /app/data is writable, so anything that writes elsewhere fails here and not in the pod.
 docker run -d --name "$name" \
+  --user 1000:1000 --read-only --cap-drop ALL --security-opt no-new-privileges \
   -p "127.0.0.1:${port}:3001" \
   -v "$vol:/app/data" \
   -e JWT_SECRET="$secret" \
