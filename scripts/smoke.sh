@@ -105,7 +105,11 @@ if [[ -n "${SMOKE_DB:-}" ]]; then
     "const {DatabaseSync}=require('node:sqlite');console.log(new DatabaseSync(process.env.DB_PATH).prepare('SELECT id FROM users ORDER BY is_admin DESC, id LIMIT 1').get().id)")"
   token="$(docker exec -e UID_="$uid" "$name" node -e \
     "const j=require('jsonwebtoken');console.log(j.sign({userId:Number(process.env.UID_),username:'smoke',isAdmin:true},process.env.JWT_SECRET))")"
+  # The newest season with real picks, so the season routes below read real rows.
+  season="$(docker exec "$name" node -e \
+    "const {DatabaseSync}=require('node:sqlite');console.log(new DatabaseSync(process.env.DB_PATH).prepare('SELECT MAX(season) s FROM picks').get().s ?? 2025)")"
 else
+  season=2025
   # Empty database: the first registration needs no invite and becomes admin.
   headers="$(curl -fsS -D - -o /dev/null -X POST "$base/api/auth/register" \
     -H 'Content-Type: application/json' \
@@ -117,7 +121,11 @@ fi
 check "authenticated /api/auth/me" 200 /api/auth/me -H "Cookie: token=$token"
 check "authenticated /api/leaderboard" 200 /api/leaderboard -H "Cookie: token=$token"
 check "authenticated /api/leaderboard/seasons" 200 /api/leaderboard/seasons -H "Cookie: token=$token"
-check "authenticated /api/seasons/2025/status" 200 /api/seasons/2025/status -H "Cookie: token=$token"
+check "authenticated /api/seasons/$season/status" 200 "/api/seasons/$season/status" -H "Cookie: token=$token"
+# These read columns the startup migrations add (picks.added_by, games.status_note, season_closures.champion,
+# historical_picks.canonical_team), so a migration that stopped running fails here on real data.
+check "season close-check (admin)" 200 "/api/seasons/$season/close-check" -H "Cookie: token=$token"
+check "season recap" 200 "/api/seasons/$season/recap" -H "Cookie: token=$token"
 
 # Still serving after all of that, and nothing crashed on the way.
 [[ "$(docker inspect -f '{{.State.Running}}' "$name")" == "true" ]] || fail "container died during the checks"
