@@ -13,7 +13,7 @@ export default defineConfig({
   // Component tests (server tests under test/ run on node:test)
   test: {
     environment: 'jsdom',
-    include: ['client/**/*.test.jsx'],
+    include: ['client/**/*.test.{js,jsx}'],
   },
   build: {
     outDir: 'dist',
