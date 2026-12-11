@@ -129,6 +129,21 @@ else
     -d '{"username":"smoke","password":"smoke-test-pw"}')"
   token="$(sed -n 's/^[Ss]et-[Cc]ookie: token=\([^;]*\).*/\1/p' <<<"$headers" | tr -d '\r')"
   [[ -n "$token" ]] || fail "register did not set an auth cookie"
+  echo "ok   register sets a session cookie"
+  # Registration is covered above. Now the path players use every day: sign in with the real
+  # password (bcrypt.compare, the login route, the cookie). One wrong password first, which
+  # is well under the failed-login throttle and is cleared by the good login after it.
+  check "authenticated /api/auth/me with the registration cookie" 200 /api/auth/me -H "Cookie: token=$token"
+  bad="$(curl -s -o /dev/null -w '%{http_code}' -X POST "$base/api/auth/login" \
+    -H 'Content-Type: application/json' -d '{"username":"smoke","password":"not-the-password"}')"
+  [[ "$bad" == "401" ]] || fail "login with a wrong password returned $bad, wanted 401"
+  echo "ok   login rejects a wrong password"
+  headers="$(curl -fsS -D - -o /dev/null -X POST "$base/api/auth/login" \
+    -H 'Content-Type: application/json' \
+    -d '{"username":"smoke","password":"smoke-test-pw"}')" || fail "POST /api/auth/login with the right password failed"
+  token="$(sed -n 's/^[Ss]et-[Cc]ookie: token=\([^;]*\).*/\1/p' <<<"$headers" | tr -d '\r')"
+  [[ -n "$token" ]] || fail "login did not set an auth cookie"
+  echo "ok   login with a real password"
 fi
 # Sent by hand: the cookie is Secure in production and curl's jar would withhold it over http.
 check "authenticated /api/auth/me" 200 /api/auth/me -H "Cookie: token=$token"
