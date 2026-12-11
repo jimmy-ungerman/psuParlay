@@ -8,15 +8,17 @@ const ESPN_BASE = 'https://site.api.espn.com/apis/site/v2/sports/football/colleg
 
 // Every outbound ESPN call goes through here so request count, errors, and
 // latency are recorded where the calls are made (not probed). `endpoint` is the
-// ESPN path (scoreboard, summary) and doubles as the metric label.
+// ESPN path (scoreboard, summary) and doubles as the `target` metric label (not
+// `endpoint`: the ServiceMonitor stamps its own `endpoint` on every series, which would
+// push the app's value to `exported_endpoint`).
 async function espnGet(endpoint, params) {
-  const endTimer = espnDuration.startTimer({ endpoint });
+  const endTimer = espnDuration.startTimer({ target: endpoint });
   try {
     const res = await axios.get(`${ESPN_BASE}/${endpoint}`, { params, timeout: 10000 });
-    espnRequests.inc({ endpoint, outcome: 'ok' });
+    espnRequests.inc({ target: endpoint, outcome: 'ok' });
     return res;
   } catch (err) {
-    espnRequests.inc({ endpoint, outcome: 'error' });
+    espnRequests.inc({ target: endpoint, outcome: 'error' });
     throw err;
   } finally {
     endTimer();

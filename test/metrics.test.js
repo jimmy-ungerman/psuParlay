@@ -243,21 +243,21 @@ describe('ESPN metrics', () => {
     mock.method(axios, 'get', async () => ({ data: { season: { year: 2026 }, week: { number: 1 }, events: [] } }));
     await getCurrentWeekGames();
     const { text } = await scrape();
-    assert.match(text, /^psuparlay_espn_requests_total\{endpoint="scoreboard",outcome="ok"\} 1$/m);
-    assert.match(text, /^psuparlay_espn_request_duration_seconds_count\{endpoint="scoreboard"\} 1$/m);
+    assert.match(text, /^psuparlay_espn_requests_total\{target="scoreboard",outcome="ok"\} 1$/m);
+    assert.match(text, /^psuparlay_espn_request_duration_seconds_count\{target="scoreboard"\} 1$/m);
   });
 
   test('a failed call records an error outcome', async () => {
     mock.method(axios, 'get', async () => { throw new Error('ESPN 500'); });
     await assert.rejects(() => getCurrentWeekGames());
     const { text } = await scrape();
-    assert.match(text, /^psuparlay_espn_requests_total\{endpoint="scoreboard",outcome="error"\} 1$/m);
+    assert.match(text, /^psuparlay_espn_requests_total\{target="scoreboard",outcome="error"\} 1$/m);
   });
 
   test('the summary endpoint is labeled separately from the scoreboard', async () => {
     mock.method(axios, 'get', async () => ({ data: { header: { id: '1', competitions: [] } } }));
     await getEventById('1');
     const { text } = await scrape();
-    assert.match(text, /^psuparlay_espn_requests_total\{endpoint="summary",outcome="ok"\} 1$/m);
+    assert.match(text, /^psuparlay_espn_requests_total\{target="summary",outcome="ok"\} 1$/m);
   });
 });
