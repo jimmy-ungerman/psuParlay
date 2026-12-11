@@ -42,7 +42,7 @@ Report only problems that would break real behavior for the group or the admin. 
 - Releases run through semantic-release from commit messages. `feat:` releases a minor, `fix:`, `perf:`, `revert:` and `chore(deps):` a patch, and a `!` or `BREAKING CHANGE:` a major. Flag a PR whose type does not match what it changes, for example a bug fix titled `chore:` that would ship no release.
 - Only changes under `src/**`, `client/**`, `package.json`, `package-lock.json` and `Dockerfile` trigger a release (the `paths` filter in `release.yml`). The `Dockerfile` also copies `index.html`, `vite.config.js`, `postcss.config.js` and `public/`, which are not in that filter; flag a change that matters at runtime but touches only those.
 - Changes to `.releaserc.json` and to the release or CI workflows need extra care: a mistake can stop releases without any error. Do not "tidy" the `chore(deps)` release rule or the release-notes type list.
-- Nobody writes `chore(release):` commits. semantic-release does.
+- Nobody writes `chore(release):` commits, and releases no longer add one: the tag points at the merged squash commit.
 
 ## Dependency PRs (Renovate)
 
