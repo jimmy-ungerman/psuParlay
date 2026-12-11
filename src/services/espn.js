@@ -1,9 +1,27 @@
 import axios from 'axios';
 import { weekSaturday } from './weekDates.js';
+import { espnRequests, espnDuration } from './metricsRegistry.js';
 
 export { weekSaturday };
 
 const ESPN_BASE = 'https://site.api.espn.com/apis/site/v2/sports/football/college-football';
+
+// Every outbound ESPN call goes through here so request count, errors, and
+// latency are recorded where the calls are made (not probed). `endpoint` is the
+// ESPN path (scoreboard, summary) and doubles as the metric label.
+async function espnGet(endpoint, params) {
+  const endTimer = espnDuration.startTimer({ endpoint });
+  try {
+    const res = await axios.get(`${ESPN_BASE}/${endpoint}`, { params, timeout: 10000 });
+    espnRequests.inc({ endpoint, outcome: 'ok' });
+    return res;
+  } catch (err) {
+    espnRequests.inc({ endpoint, outcome: 'error' });
+    throw err;
+  } finally {
+    endTimer();
+  }
+}
 
 const CONF_NAME_MAP = {
   'Southeastern Conference': 'SEC',
@@ -27,10 +45,7 @@ function normalizeConference(name) {
 // groups=80 = FBS, limit=300 ensures we get every game in the week rather than
 // ESPN's default "top 25-ish" scoreboard slate.
 export async function getCurrentWeekGames() {
-  const res = await axios.get(`${ESPN_BASE}/scoreboard`, {
-    params: { groups: 80, limit: 300 },
-    timeout: 10000,
-  });
+  const res = await espnGet('scoreboard', { groups: 80, limit: 300 });
   return parseScoreboard(res.data);
 }
 
@@ -96,10 +111,7 @@ function etCutoff(dateStr, hour) {
 }
 
 export async function getWeekGames(season, week) {
-  const res = await axios.get(`${ESPN_BASE}/scoreboard`, {
-    params: { dates: season, week, seasontype: 2, groups: 80, limit: 300 },
-    timeout: 10000,
-  });
+  const res = await espnGet('scoreboard', { dates: season, week, seasontype: 2, groups: 80, limit: 300 });
   return parseScoreboard(res.data);
 }
 
@@ -134,7 +146,7 @@ export async function fetchLiveScores(espnIds, weeks = []) {
 // fields the scoreboard does (status, competitors with scores, conference group), so it
 // goes through the same parser; it just has no rankings, which the score job doesn't use.
 export async function getEventById(espnId) {
-  const res = await axios.get(`${ESPN_BASE}/summary`, { params: { event: espnId }, timeout: 10000 });
+  const res = await espnGet('summary', { event: espnId });
   const header = res.data?.header;
   const comp = header?.competitions?.[0];
   if (!header?.id || !comp) return null;

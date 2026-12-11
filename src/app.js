@@ -18,6 +18,7 @@ import consensusRoutes from './routes/consensus.js';
 import seasonRoutes from './routes/seasons.js';
 import adminRoutes from './routes/admin.js';
 import { parseTrustProxy } from './middleware/trustProxy.js';
+import { httpMetrics } from './middleware/httpMetrics.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -27,6 +28,10 @@ const app = express();
 // walk that header back to the first public address, whatever the hop count, and ignore
 // anything a client prepends. Override with TRUST_PROXY if the deployment differs.
 app.set('trust proxy', parseTrustProxy());
+
+// First, so every request is counted (including ones a later middleware rejects).
+// Skips the health probes and never touches the metrics port (separate app).
+app.use(httpMetrics);
 
 app.use(cors({
   origin: process.env.CORS_ORIGIN || 'http://localhost:5173',
