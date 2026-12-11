@@ -5,6 +5,7 @@ import { getJobHealth } from './healthState.js';
 import { isMockMode } from './odds.js';
 import { latestKnownWeek } from './apiBudget.js';
 import { getPickDeadline } from './results.js';
+import { isEtSaturday } from './weekDates.js';
 
 export { registry };
 
@@ -205,8 +206,10 @@ new client.Gauge({
   },
 });
 
-// The first lock of the week is the earliest game's deadline. After it passes the
-// gauge is absent, not 0, so "missing picks" alerts only look at an open week.
+// Picks only open on Saturday games, so the first lock of the week is the deadline
+// of the earliest Saturday game (a Thursday or Friday kickoff has no lock of its
+// own). After it passes, or with no Saturday games, the gauge is absent, not 0, so
+// "missing picks" alerts only look at an open week.
 new client.Gauge({
   name: 'psuparlay_picks_missing_before_lock',
   help: 'Registered users with no pick yet for the current week; present only until the first pick deadline',
@@ -216,16 +219,20 @@ new client.Gauge({
     const n = await readPool(async () => {
       const { season, week } = await latestKnownWeek();
       if (season == null) return null;
-      const { rows } = await pool.query(
-        `SELECT MIN(commence_time) AS first_game,
-                (SELECT COUNT(*) FROM users) AS users,
-                (SELECT COUNT(*) FROM picks WHERE season = $1 AND week_number = $2) AS picks
-         FROM games WHERE season = $1 AND week_number = $2`,
+      const { rows: games } = await pool.query(
+        'SELECT commence_time FROM games WHERE season = $1 AND week_number = $2',
         [season, week]
       );
-      const { first_game: firstGame, users, picks } = rows[0];
-      if (!firstGame || new Date() >= getPickDeadline(firstGame)) return null;
-      return Math.max(users - picks, 0);
+      const saturdays = games.map(g => g.commence_time).filter(isEtSaturday);
+      if (saturdays.length === 0) return null;
+      const first = saturdays.reduce((a, b) => (new Date(b) < new Date(a) ? b : a));
+      if (new Date() >= getPickDeadline(first)) return null;
+      const { rows } = await pool.query(
+        `SELECT (SELECT COUNT(*) FROM users) AS users,
+                (SELECT COUNT(*) FROM picks WHERE season = $1 AND week_number = $2) AS picks`,
+        [season, week]
+      );
+      return Math.max(rows[0].users - rows[0].picks, 0);
     });
     if (n != null) this.set(n);
   },

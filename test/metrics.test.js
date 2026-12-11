@@ -104,8 +104,18 @@ describe('Odds API credit gauges after a failed call', () => {
 });
 
 describe('pool and season gauges', () => {
-  const FUTURE = new Date(Date.now() + 3 * 86400e3).toISOString();
-  const PAST = new Date(Date.now() - 3 * 86400e3).toISOString();
+  // The nearest ET date, going `step` days at a time from now, that falls on `weekday`.
+  const etWeekday = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'short' });
+  const nearest = (weekday, step) => {
+    for (let d = 1; d <= 7; d++) {
+      const t = new Date(Date.now() + step * d * 86400e3);
+      if (etWeekday.format(t) === weekday) return t.toISOString();
+    }
+  };
+
+  // Picks only open on Saturday games, so the open and locked kickoffs are Saturdays.
+  const FUTURE = nearest('Sat', 1);
+  const PAST = nearest('Sat', -1);
   const game = (id, week, season, kickoff) => query(
     `INSERT INTO games (espn_id, home_team, away_team, home_spread, commence_time, week_number, season, status)
      VALUES ($1, 'Ohio State Buckeyes', 'Michigan Wolverines', -3, $2, $3, $4, 'scheduled')`,
@@ -135,6 +145,21 @@ describe('pool and season gauges', () => {
     assert.match(text, /^psuparlay_current_week 5$/m);
     assert.match(text, /^psuparlay_picks_current_week 1$/m);
     assert.match(text, /^psuparlay_picks_missing_before_lock 2$/m);
+  });
+
+  test('a past Thursday game does not hide the gauge while a Saturday game is still open', async () => {
+    users(2);
+    game(1, 5, 2026, nearest('Thu', -1));
+    game(2, 5, 2026, nearest('Sat', 1));
+    const { text } = await scrape();
+    assert.match(text, /^psuparlay_picks_missing_before_lock 2$/m);
+  });
+
+  test('missing picks are absent when the week has no Saturday games', async () => {
+    users(2);
+    game(1, 5, 2026, nearest('Thu', 1));
+    const { text } = await scrape();
+    assert.doesNotMatch(text, /^psuparlay_picks_missing_before_lock/m);
   });
 
   test('missing picks are absent once the first deadline has passed', async () => {
