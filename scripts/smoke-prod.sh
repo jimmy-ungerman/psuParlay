@@ -19,7 +19,10 @@ kubectl -n default exec psu-parlay-0 -- \
 # Checkpointing replays the WAL into the main file, so a .db and -wal that do not belong
 # together fail here, and the copy that gets seeded into the container is self-contained.
 check() {
-  sqlite3 "$snap/psuparlay.db" 'PRAGMA wal_checkpoint(TRUNCATE)' >/dev/null 2>&1 || return 1
+  # It prints busy|log|checkpointed and exits 0 even when blocked, so read the busy flag.
+  local row
+  row="$(sqlite3 "$snap/psuparlay.db" 'PRAGMA wal_checkpoint(TRUNCATE)' 2>/dev/null)" || return 1
+  [[ "${row%%|*}" == "0" ]] || return 1
   [[ "$(sqlite3 "$snap/psuparlay.db" 'PRAGMA integrity_check')" == "ok" ]]
 }
 check || { sleep 2; kubectl -n default exec psu-parlay-0 -- \
