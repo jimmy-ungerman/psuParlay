@@ -60,10 +60,11 @@ docker run --rm --user 0 -v "$vol:/app/data" --entrypoint sh "$image" -c \
 
 # NODE_ENV=production comes from the image, so a missing or placeholder JWT_SECRET fails
 # the boot here exactly as it would in the cluster.
-# Hardened the way the HelmRelease runs it: non-root, read-only root filesystem, no capabilities.
+# Hardened the way the cluster runs it: read-only root filesystem, no capabilities. No --user flag:
+# the image's own USER must put the app on uid 1000, so a missing USER shows up as root below.
 # Only /app/data is writable, so anything that writes elsewhere fails here and not in the pod.
 docker run -d --name "$name" \
-  --user 1000:1000 --read-only --cap-drop ALL --security-opt no-new-privileges \
+  --read-only --cap-drop ALL --security-opt no-new-privileges \
   -p "127.0.0.1:${port}:3001" \
   -v "$vol:/app/data" \
   -e JWT_SECRET="$secret" \
@@ -87,6 +88,10 @@ check() { # check <description> <expected status> <path> [curl args...]
   [[ "$got" == "$want" ]] || fail "$desc: GET $path returned $got, wanted $want"
   echo "ok   $desc"
 }
+
+app_uid="$(docker exec "$name" sh -c 'sed -n "s/^Uid:[[:space:]]*\([0-9]*\).*/\1/p" /proc/1/status')"
+[[ "$app_uid" == "1000" ]] || fail "the app runs as uid $app_uid, wanted 1000 (the image's USER)"
+echo "ok   app runs as uid 1000"
 
 check "liveness probe" 200 /healthz
 check "readiness probe" 200 /readyz
@@ -148,6 +153,11 @@ if [[ -n "${SMOKE_DB:-}" ]]; then
   docker cp "$name:/app/data/psuparlay.db" "$out/psuparlay.db"
   # Migrations may still sit in the WAL; without it the check would read the pre-migration file.
   docker cp "$name:/app/data/psuparlay.db-wal" "$out/psuparlay.db-wal" 2>/dev/null || true
+  # Replay the WAL into the main file first so the check judges the committed state.
+  # It prints busy|log|checkpointed and exits 0 even when a reader blocked it, so read the busy flag.
+  cp_row="$(sqlite3 "$out/psuparlay.db" 'PRAGMA wal_checkpoint(TRUNCATE)')" \
+    || { rm -rf "$out"; fail "could not checkpoint the WAL into the copied database"; }
+  [[ "${cp_row%%|*}" == "0" ]] || { rm -rf "$out"; fail "the WAL checkpoint was blocked ($cp_row), so the copy was not checked"; }
   [[ "$(sqlite3 "$out/psuparlay.db" 'PRAGMA integrity_check')" == "ok" ]] \
     || { rm -rf "$out"; fail "database copy failed integrity_check after migration"; }
   rm -rf "$out"
