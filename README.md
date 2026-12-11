@@ -105,8 +105,8 @@ Use `/api/status` from a port-forward. It is not a probe that should restart the
 | `psuparlay_picks_missing_before_lock` | Users with no pick yet for the current week. Present only until the first pick deadline, absent after. |
 | `psuparlay_http_requests_total{method,route,status}` | Requests on the main app. `route` is the matched pattern; requests with no route fold into `spa`, `static` or `unmatched`. Health probes are not counted. |
 | `psuparlay_http_request_duration_seconds{method,route}` | Request latency histogram. |
-| `psuparlay_espn_requests_total{endpoint,outcome}` | Outbound ESPN calls (`scoreboard`, `summary`) by `ok` or `error`, counted where the call is made. |
-| `psuparlay_espn_request_duration_seconds{endpoint}` | ESPN call latency histogram. |
+| `psuparlay_espn_requests_total{target,outcome}` | Outbound ESPN calls (`scoreboard`, `summary`) by `ok` or `error`, counted where the call is made. The label is `target`, not `endpoint`: the scrape stamps its own `endpoint`. |
+| `psuparlay_espn_request_duration_seconds{target}` | ESPN call latency histogram. |
 
 Example alert:
 
