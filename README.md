@@ -85,7 +85,7 @@ Use `/api/status` from a port-forward. It is not a probe that should restart the
 
 ### Prometheus metrics
 
-`GET /metrics` on its own port (`METRICS_PORT`, default 9090), separate from the Express port so the public route never exposes it. Unauthenticated, in-cluster only. It does not call ESPN or The Odds API. Odds API state is read from the `odds_quota` table at scrape time. Quota numbers and exception text are not exposed.
+`GET /metrics` on its own port (`METRICS_PORT`, default 9090), separate from the Express port so the public route never exposes it. Unauthenticated, in-cluster only. It does not call ESPN or The Odds API. Odds API state is read from the `odds_quota` table at scrape time, and so are the credit counts (the same numbers the admin panel shows). Exception text is not exposed.
 | `METRICS_PORT` | Prometheus scrape port (default: `9090`); `/metrics` is served here and nowhere else |
 
 | Metric | Meaning |
@@ -95,7 +95,18 @@ Use `/api/status` from a port-forward. It is not a probe that should restart the
 | `psuparlay_odds_api_last_error_info{error_code}` | `1` with the Odds API error code (e.g. `INVALID_KEY`, `OUT_OF_USAGE_CREDITS`) while failing. |
 | `psuparlay_odds_api_last_success_timestamp_seconds` | Unix time of the last successful call. |
 | `psuparlay_odds_api_mock_mode` | `1` when `ODDS_API_KEY` is unset. |
-| `psuparlay_job_last_{success,error}_timestamp_seconds{job}` | Per-pod background job timestamps. |
+| `psuparlay_odds_api_credits_remaining` | Credits left this billing period, from the last successful call. Absent in mock mode and before the first call. |
+| `psuparlay_odds_api_credits_used` | Credits used this billing period, from the last successful call. |
+| `psuparlay_job_last_{success,error}_timestamp_seconds{task}` | Per-pod background job timestamps for `scores`, `spreads` and `seeding`. The label is `task`, not `job`, because Prometheus renames an app-emitted `job` to `exported_job`. |
+| `psuparlay_database_up` | `1` when SQLite answers `SELECT 1`, `0` when it does not. |
+| `psuparlay_users_registered` | Registered users. |
+| `psuparlay_current_season`, `psuparlay_current_week` | Newest season and week in the `games` table. A week that stops advancing in season means seeding is stuck. |
+| `psuparlay_picks_current_week` | Picks made for the current week. |
+| `psuparlay_picks_missing_before_lock` | Users with no pick yet for the current week. Present only until the first pick deadline, absent after. |
+| `psuparlay_http_requests_total{method,route,status}` | Requests on the main app. `route` is the matched pattern; requests with no route fold into `spa`, `static` or `unmatched`. Health probes are not counted. |
+| `psuparlay_http_request_duration_seconds{method,route}` | Request latency histogram. |
+| `psuparlay_espn_requests_total{endpoint,outcome}` | Outbound ESPN calls (`scoreboard`, `summary`) by `ok` or `error`, counted where the call is made. |
+| `psuparlay_espn_request_duration_seconds{endpoint}` | ESPN call latency histogram. |
 
 Example alert:
 

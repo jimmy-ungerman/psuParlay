@@ -38,6 +38,9 @@ after(async () => {
 beforeEach(() => {
   resetJobHealth();
   query('DELETE FROM odds_quota');
+  query('DELETE FROM picks');
+  query('DELETE FROM games');
+  query('DELETE FROM users');
   delete process.env.ODDS_API_KEY;
   // Start each test from empty counters so the exact-value assertions hold.
   httpRequests.reset();
@@ -85,6 +88,64 @@ describe('Odds API credit gauges', () => {
   });
 });
 
+describe('Odds API credit gauges after a failed call', () => {
+  test('keep the last known credits while the error gauges report the failure', async () => {
+    process.env.ODDS_API_KEY = 'test-key';
+    // recordOddsError keeps the previous remaining/used and only stamps the error.
+    query(`INSERT INTO odds_quota (id, remaining, used, last_error_code, last_error_at, updated_at)
+           VALUES (1, 400, 100, 'OUT_OF_USAGE_CREDITS', CURRENT_TIMESTAMP, '2026-01-01 00:00:00')`);
+    const { text } = await scrape();
+    assert.match(text, /^psuparlay_odds_api_credits_remaining 400$/m);
+    assert.match(text, /^psuparlay_odds_api_credits_used 100$/m);
+    assert.match(text, /^psuparlay_odds_api_credits_exhausted 1$/m);
+    // The credits are as old as the last success, which alerts can compare against.
+    assert.match(text, /^psuparlay_odds_api_last_success_timestamp_seconds 1767225600$/m);
+  });
+});
+
+describe('pool and season gauges', () => {
+  const FUTURE = new Date(Date.now() + 3 * 86400e3).toISOString();
+  const PAST = new Date(Date.now() - 3 * 86400e3).toISOString();
+  const game = (id, week, season, kickoff) => query(
+    `INSERT INTO games (espn_id, home_team, away_team, home_spread, commence_time, week_number, season, status)
+     VALUES ($1, 'Ohio State Buckeyes', 'Michigan Wolverines', -3, $2, $3, $4, 'scheduled')`,
+    [`m${id}`, kickoff, week, season]
+  );
+  const users = (n) => { for (let i = 1; i <= n; i++) query(`INSERT INTO users (id, username, password_hash) VALUES ($1, $2, 'x')`, [i, `u${i}`]); };
+
+  test('an empty database reports zero users and no season or week', async () => {
+    const { text } = await scrape();
+    assert.match(text, /^psuparlay_users_registered 0$/m);
+    assert.doesNotMatch(text, /^psuparlay_current_season/m);
+    assert.doesNotMatch(text, /^psuparlay_current_week/m);
+    assert.doesNotMatch(text, /^psuparlay_picks_missing_before_lock/m);
+  });
+
+  test('report the newest season and week, and picks made for it', async () => {
+    users(3);
+    game(1, 4, 2026, FUTURE);
+    game(2, 5, 2026, FUTURE);
+    const g = query('SELECT id FROM games WHERE espn_id = $1', ['m2']).rows[0].id;
+    const old = query('SELECT id FROM games WHERE espn_id = $1', ['m1']).rows[0].id;
+    query(`INSERT INTO picks (user_id, game_id, week_number, season, picked_team) VALUES (1, $1, 5, 2026, 'Ohio State Buckeyes')`, [g]);
+    query(`INSERT INTO picks (user_id, game_id, week_number, season, picked_team) VALUES (1, $1, 4, 2026, 'Ohio State Buckeyes')`, [old]);
+    const { text } = await scrape();
+    assert.match(text, /^psuparlay_users_registered 3$/m);
+    assert.match(text, /^psuparlay_current_season 2026$/m);
+    assert.match(text, /^psuparlay_current_week 5$/m);
+    assert.match(text, /^psuparlay_picks_current_week 1$/m);
+    assert.match(text, /^psuparlay_picks_missing_before_lock 2$/m);
+  });
+
+  test('missing picks are absent once the first deadline has passed', async () => {
+    users(2);
+    game(1, 5, 2026, PAST);
+    const { text } = await scrape();
+    assert.match(text, /^psuparlay_picks_current_week 0$/m);
+    assert.doesNotMatch(text, /^psuparlay_picks_missing_before_lock/m);
+  });
+});
+
 describe('database_up', () => {
   test('is 1 when SQLite answers', async () => {
     const { text } = await scrape();
@@ -126,6 +187,22 @@ describe('HTTP metrics', () => {
     assert.equal(res.status, 404);
     const { text } = await scrape();
     assert.match(text, /^psuparlay_http_requests_total\{method="GET",route="unmatched",status="404"\} 1$/m);
+  });
+
+  test('the SPA fallback is labeled spa, apart from unmatched', async () => {
+    await fetch(`${server.baseUrl}/some/spa/route`);
+    const { text } = await scrape();
+    assert.match(text, /^psuparlay_http_requests_total\{method="GET",route="spa",status="\d+"\} 1$/m);
+    assert.doesNotMatch(text, /route="unmatched"/);
+  });
+
+  test('a body the parser rejects is a 400 on unmatched, not on its route', async () => {
+    const res = await fetch(`${server.baseUrl}/api/auth/login`, {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: '{bad json',
+    });
+    assert.equal(res.status, 400);
+    const { text } = await scrape();
+    assert.match(text, /^psuparlay_http_requests_total\{method="POST",route="unmatched",status="400"\} 1$/m);
   });
 
   test('the latency histogram observes request duration', async () => {

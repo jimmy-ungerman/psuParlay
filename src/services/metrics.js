@@ -3,6 +3,8 @@ import { registry } from './metricsRegistry.js';
 import pool from '../db/index.js';
 import { getJobHealth } from './healthState.js';
 import { isMockMode } from './odds.js';
+import { latestKnownWeek } from './apiBudget.js';
+import { getPickDeadline } from './results.js';
 
 export { registry };
 
@@ -137,6 +139,95 @@ new client.Gauge({
     } catch {
       this.set(0);
     }
+  },
+});
+
+// Pool and season activity. Cheap local queries at scrape time, so they never
+// reach ESPN or the Odds API. "Current" is the newest week the games table
+// knows, the same answer /api/games falls back to outside the ESPN window, so a
+// season that stops advancing shows as a flat line. A failed read leaves the
+// gauge absent rather than failing the whole scrape (database_up reports it).
+async function readPool(fn) {
+  try {
+    return await fn();
+  } catch (err) {
+    console.error('Metrics: pool read failed:', err.message);
+    return null;
+  }
+}
+
+new client.Gauge({
+  name: 'psuparlay_users_registered',
+  help: 'Registered users',
+  registers: [registry],
+  async collect() {
+    this.remove();
+    const rows = (await readPool(() => pool.query('SELECT COUNT(*) AS n FROM users')))?.rows;
+    if (rows) this.set(rows[0].n);
+  },
+});
+
+new client.Gauge({
+  name: 'psuparlay_current_season',
+  help: 'Season of the newest week in the games table; absent before any games are seeded',
+  registers: [registry],
+  async collect() {
+    this.remove();
+    const { season } = (await readPool(latestKnownWeek)) ?? {};
+    if (season != null) this.set(season);
+  },
+});
+
+new client.Gauge({
+  name: 'psuparlay_current_week',
+  help: 'Newest week number in the games table; a value that stops advancing in season means seeding is stuck',
+  registers: [registry],
+  async collect() {
+    this.remove();
+    const { week } = (await readPool(latestKnownWeek)) ?? {};
+    if (week != null) this.set(week);
+  },
+});
+
+new client.Gauge({
+  name: 'psuparlay_picks_current_week',
+  help: 'Picks made for the current week',
+  registers: [registry],
+  async collect() {
+    this.remove();
+    const n = await readPool(async () => {
+      const { season, week } = await latestKnownWeek();
+      if (season == null) return null;
+      const { rows } = await pool.query('SELECT COUNT(*) AS n FROM picks WHERE season = $1 AND week_number = $2', [season, week]);
+      return rows[0].n;
+    });
+    if (n != null) this.set(n);
+  },
+});
+
+// The first lock of the week is the earliest game's deadline. After it passes the
+// gauge is absent, not 0, so "missing picks" alerts only look at an open week.
+new client.Gauge({
+  name: 'psuparlay_picks_missing_before_lock',
+  help: 'Registered users with no pick yet for the current week; present only until the first pick deadline',
+  registers: [registry],
+  async collect() {
+    this.remove();
+    const n = await readPool(async () => {
+      const { season, week } = await latestKnownWeek();
+      if (season == null) return null;
+      const { rows } = await pool.query(
+        `SELECT MIN(commence_time) AS first_game,
+                (SELECT COUNT(*) FROM users) AS users,
+                (SELECT COUNT(*) FROM picks WHERE season = $1 AND week_number = $2) AS picks
+         FROM games WHERE season = $1 AND week_number = $2`,
+        [season, week]
+      );
+      const { first_game: firstGame, users, picks } = rows[0];
+      if (!firstGame || new Date() >= getPickDeadline(firstGame)) return null;
+      return Math.max(users - picks, 0);
+    });
+    if (n != null) this.set(n);
   },
 });
 
