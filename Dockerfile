@@ -27,5 +27,5 @@ RUN mkdir -p /app/data && chown 1000:1000 /app/data
 # sets a user. Numeric, so Kubernetes can verify runAsNonRoot without a securityContext.
 USER 1000:1000
 
-EXPOSE 3001
+EXPOSE 3001 9090
 CMD ["node", "src/index.js"]
