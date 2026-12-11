@@ -4,7 +4,6 @@ import cookieParser from 'cookie-parser';
 import { join, dirname } from 'path';
 import { fileURLToPath } from 'url';
 import { liveness, readiness, status } from './routes/health.js';
-import { registry } from './services/metrics.js';
 import authRoutes from './routes/auth.js';
 import inviteRoutes from './routes/invites.js';
 import gameRoutes from './routes/games.js';
@@ -53,10 +52,6 @@ app.get('/healthz', liveness);
 app.get('/readyz', readiness);
 app.get('/api/health', liveness);
 app.get('/api/status', status);
-app.get('/metrics', async (_req, res) => {
-  res.set('Content-Type', registry.contentType);
-  res.send(await registry.metrics());
-});
 
 // Unknown API paths get a JSON 404, not the SPA shell below (the client parses JSON)
 app.use('/api', (_req, res) => res.status(404).json({ error: 'Not found' }));

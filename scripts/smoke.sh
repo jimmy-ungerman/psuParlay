@@ -19,6 +19,7 @@ cd "$(dirname "$0")/.."
 image="${SMOKE_IMAGE:-psu-parlay:smoke}"
 name="psu-parlay-smoke-$$"
 port="${SMOKE_PORT:-3101}"
+metrics_port="${SMOKE_METRICS_PORT:-9191}"
 secret="$(openssl rand -hex 24)"
 vol="$name-data"
 base="http://127.0.0.1:${port}"
@@ -66,6 +67,7 @@ docker run --rm --user 0 -v "$vol:/app/data" --entrypoint sh "$image" -c \
 docker run -d --name "$name" \
   --read-only --cap-drop ALL --security-opt no-new-privileges \
   -p "127.0.0.1:${port}:3001" \
+  -p "127.0.0.1:${metrics_port}:9090" \
   -v "$vol:/app/data" \
   -e JWT_SECRET="$secret" \
   -e DB_PATH=/app/data/psuparlay.db \
@@ -96,12 +98,14 @@ echo "ok   app runs as uid 1000"
 check "liveness probe" 200 /healthz
 check "readiness probe" 200 /readyz
 check "status" 200 /api/status
-check "metrics" 200 /metrics
 check "frontend bundle is served" 200 /
 check "unknown API path is a JSON 404, not the SPA" 404 /api/nope
 check "auth is enforced" 401 /api/leaderboard
 
-curl -fsS "$base/metrics" | grep -q '^# TYPE' || fail "/metrics returned no Prometheus metrics"
+# Prometheus scrapes its own port; the public port must not serve it.
+curl -fsS "http://127.0.0.1:${metrics_port}/metrics" | grep -q '^# TYPE' || fail "the metrics port returned no Prometheus metrics"
+if curl -s "$base/metrics" | grep -q '^# TYPE'; then fail "/metrics is served on the public port"; fi
+echo "ok   metrics are on their own port, not the public one"
 curl -fsS "$base/" | grep -q '<div id="root"' || fail "/ did not return the built index.html"
 
 # An authenticated read, so a broken query or schema surfaces too.

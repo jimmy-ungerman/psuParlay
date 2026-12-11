@@ -7,10 +7,12 @@ const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url),
 const cleanupDb = useTempDb();
 
 const { default: app } = await import('../src/app.js');
+const { createMetricsApp } = await import('../src/metricsApp.js');
 const { initDb, query } = await import('../src/db/index.js');
 const { recordJobFailure, resetJobHealth } = await import('../src/services/healthState.js');
 
 let server;
+let metricsServer;
 let network;
 
 async function get(path) {
@@ -22,10 +24,12 @@ before(async () => {
   await initDb();
   network = await guardNetwork();
   server = await startServer(app);
+  metricsServer = await startServer(createMetricsApp());
 });
 
 after(async () => {
   await server.close();
+  await metricsServer.close();
   network.restore();
   assert.deepEqual(network.blocked, [], 'health endpoints must not make outbound requests');
   cleanupDb();
@@ -98,9 +102,17 @@ describe('GET /api/status', () => {
 
 describe('GET /metrics', () => {
   async function metrics() {
-    const res = await fetch(`${server.baseUrl}/metrics`);
+    const res = await fetch(`${metricsServer.baseUrl}/metrics`);
     return { status: res.status, text: await res.text() };
   }
+
+  test('is served on the metrics port only, not on the public app', async () => {
+    const res = await fetch(`${server.baseUrl}/metrics`);
+    assert.doesNotMatch(await res.text(), /^# TYPE /m);
+    const { status, text } = await metrics();
+    assert.equal(status, 200);
+    assert.match(text, /^# TYPE /m);
+  });
 
   afterEach(() => {
     delete process.env.ODDS_API_KEY;
