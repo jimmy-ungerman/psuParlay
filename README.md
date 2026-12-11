@@ -86,6 +86,7 @@ Use `/api/status` from a port-forward. It is not a probe that should restart the
 ### Prometheus metrics
 
 `GET /metrics` on its own port (`METRICS_PORT`, default 9090), separate from the Express port so the public route never exposes it. Unauthenticated, in-cluster only. It does not call ESPN or The Odds API. Odds API state is read from the `odds_quota` table at scrape time. Quota numbers and exception text are not exposed.
+| `METRICS_PORT` | Prometheus scrape port (default: `9090`); `/metrics` is served here and nowhere else |
 
 | Metric | Meaning |
 | --- | --- |
