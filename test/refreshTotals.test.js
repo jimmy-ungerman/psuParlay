@@ -68,3 +68,30 @@ test('no change, and no totals market, updates nothing', async () => {
   assert.equal(result.updated, 0);
   assert.deepEqual(game(), { home_spread: -3, total: 50 });
 });
+
+// The deadline (11:30 AM ET on game day) freezes the line: grading reads games.home_spread.
+test('a game past its pick deadline is not refreshed, and costs no API call', async () => {
+  query(`UPDATE games SET commence_time = '2020-10-10T16:00:00Z'`);
+  serveOdds({ spread: -9, total: 60 });
+  const result = await refreshRealSpreads();
+  assert.deepEqual(result, { checked: 0, updated: 0 });
+  assert.deepEqual(game(), { home_spread: -3, total: 50 });
+});
+
+test('a deadline that passes while the odds are being fetched still freezes the line', async () => {
+  serveOdds({ spread: -9, total: 60 });
+  const serve = axios.defaults.adapter;
+  const realNow = Date.now;
+  // The fetch returns after 11:30 AM ET (15:30Z) on the 2099-10-10 game day.
+  axios.defaults.adapter = async config => {
+    Date.now = () => Date.parse('2099-10-10T17:00:00Z');
+    return serve(config);
+  };
+  try {
+    const result = await refreshRealSpreads();
+    assert.equal(result.updated, 0);
+  } finally {
+    Date.now = realNow;
+  }
+  assert.deepEqual(game(), { home_spread: -3, total: 50 });
+});

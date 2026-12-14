@@ -124,8 +124,9 @@ export default function ParlayCard() {
   }, []);
 
   useEffect(() => {
+    // Only the first load shows the loading state. A poll refreshes in place:
+    // unmounting the slip every minute would drop an unsent trash-talk draft.
     async function load() {
-      setLoading(true);
       try {
         const [res, usersRes, recordRes, leaderboardRes] = await Promise.all([
           api.getPicks(),

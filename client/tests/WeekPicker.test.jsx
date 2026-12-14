@@ -45,3 +45,25 @@ test('pick buttons lock the moment the deadline passes, without a refresh', asyn
   expect((await michigan()).disabled).toBe(true);
   expect(screen.getByText('Locked')).toBeTruthy();
 });
+
+// Regression: the 1s ticker was never cleared, so after the deadline the slate re-rendered
+// (and remounted every pick button) once a second for the rest of game day.
+test('the countdown stops ticking once the deadline has passed', async () => {
+  render(<WeekPicker />);
+  await screen.findByText('Michigan Wolverines');
+  expect(vi.getTimerCount()).toBeGreaterThan(0);
+
+  await act(async () => { vi.advanceTimersByTime(3000); });
+
+  expect(screen.getByText('Locked')).toBeTruthy();
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+test('the pick card says picks lock at 11:30 AM ET, not at kickoff', async () => {
+  vi.setSystemTime(new Date('2027-09-04T12:00:00Z'));
+  const { api } = await import('../api/index.js');
+  api.getPicks.mockResolvedValueOnce({ picks: [{ id: 9, user_id: 1, game_id: 1, picked_team: 'home', result: 'pending', home_team: game.home_team, away_team: game.away_team, home_abbr: 'OSU', away_abbr: 'MICH', current_line: -3, commence_time: game.commence_time, game_status: 'scheduled' }] });
+  render(<WeekPicker />);
+  await screen.findByText(/Locks at 11:30 AM ET Saturday/);
+  expect(screen.queryByText(/Locks at kickoff/)).toBeNull();
+});

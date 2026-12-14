@@ -285,7 +285,8 @@ router.get('/history', requireAuth, async (req, res) => {
         legs.length === 0 ? 'void'
         : settled.length === 0 ? 'pending'
         : legs.some(p => p.result === 'loss') ? 'loss'
-        : settled.length === legs.length && wins === legs.length ? 'win'
+        : settled.length < legs.length ? 'pending'
+        : wins === legs.length ? 'win'
         : 'push';
 
       return { week_number, season, picks, parlay_result: parlayResult, is_historical: false };

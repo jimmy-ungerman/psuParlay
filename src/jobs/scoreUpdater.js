@@ -214,6 +214,8 @@ export async function refreshRealSpreads() {
   let updated = 0;
 
   for (const game of games) {
+    // The deadline can pass during the fetch above; re-check so a line never moves after the lock.
+    if (!pickStillOpen(game)) continue;
     const match = oddsGames.find(
       o => teamsMatch(o.homeTeam, game.home_team) && teamsMatch(o.awayTeam, game.away_team)
     );
