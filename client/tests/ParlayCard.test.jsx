@@ -134,3 +134,38 @@ test('a link save that lands while a poll is in flight is not overwritten by tha
   expect(screen.getByText('Open in DraftKings').getAttribute('href')).toBe('https://dk.test/wk3');
   expect(screen.getAllByText('bob').length).toBeGreaterThan(0);
 });
+
+test('a poll with no save in between still picks up links someone else saved', async () => {
+  api.getPicks.mockReset();
+  api.getPicks.mockResolvedValueOnce(weekOf(3)).mockResolvedValueOnce(weekOf(3));
+  api.getParlayLink.mockResolvedValueOnce({}).mockResolvedValueOnce({ draftkings_url: 'https://dk.test/from-admin' });
+  render(<ParlayCard />);
+  await screen.findByText('Week 3');
+
+  await poll();
+  await screen.findByText('Open in DraftKings');
+  expect(screen.getByText('Open in DraftKings').getAttribute('href')).toBe('https://dk.test/from-admin');
+});
+
+test('a save for the old week landing during a rollover poll does not hold back the new week\'s links', async () => {
+  api.getPicks.mockReset();
+  api.getPicks.mockResolvedValueOnce(weekOf(3)).mockResolvedValueOnce(weekOf(4));
+  api.getParlayLink.mockResolvedValueOnce({}).mockResolvedValueOnce({ draftkings_url: 'https://dk.test/wk4' });
+  render(<ParlayCard />);
+  await screen.findByText('Week 3');
+
+  let releasePoll;
+  api.getConsensus.mockReturnValueOnce(new Promise(r => { releasePoll = r; }));
+  await poll(); // the poll already knows it is week 4 and is held up on consensus
+
+  api.setParlayLink.mockResolvedValueOnce({ draftkings_url: 'https://dk.test/wk3' });
+  fireEvent.click(screen.getByLabelText('Edit sportsbook links'));
+  fireEvent.change(screen.getByPlaceholderText('Paste the DraftKings link'), { target: { value: 'https://dk.test/wk3' } });
+  fireEvent.click(screen.getByText('Save links'));
+  await screen.findByText('Open in DraftKings');
+
+  await act(async () => { releasePoll({ consensusReached: false }); });
+
+  await screen.findByText('Week 4');
+  expect(screen.getByText('Open in DraftKings').getAttribute('href')).toBe('https://dk.test/wk4');
+});
