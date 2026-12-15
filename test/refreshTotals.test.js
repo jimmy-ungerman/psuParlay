@@ -73,23 +73,30 @@ test('no change, and no totals market, updates nothing', async () => {
 test('a game past its pick deadline is not refreshed, and costs no API call', async () => {
   query(`UPDATE games SET commence_time = '2020-10-10T16:00:00Z'`);
   serveOdds({ spread: -9, total: 60 });
+  const serve = axios.defaults.adapter;
+  let requests = 0;
+  axios.defaults.adapter = async config => { requests++; return serve(config); };
+
   const result = await refreshRealSpreads();
+
   assert.deepEqual(result, { checked: 0, updated: 0 });
+  assert.equal(requests, 0, 'a locked-only slate must not spend an Odds API credit');
   assert.deepEqual(game(), { home_spread: -3, total: 50 });
 });
 
+// The game kicks off at 16:00Z; picks lock at 11:30 AM ET = 15:30Z, half an hour earlier.
 test('a deadline that passes while the odds are being fetched still freezes the line', async () => {
   serveOdds({ spread: -9, total: 60 });
   const serve = axios.defaults.adapter;
   const realNow = Date.now;
-  // The fetch returns after 11:30 AM ET (15:30Z) on the 2099-10-10 game day.
+  Date.now = () => Date.parse('2099-10-10T15:29:59Z'); // open when the refresh starts
   axios.defaults.adapter = async config => {
-    Date.now = () => Date.parse('2099-10-10T17:00:00Z');
+    Date.now = () => Date.parse('2099-10-10T15:30:01Z'); // locked on return, still before kickoff
     return serve(config);
   };
   try {
     const result = await refreshRealSpreads();
-    assert.equal(result.updated, 0);
+    assert.deepEqual(result, { checked: 1, updated: 0 });
   } finally {
     Date.now = realNow;
   }

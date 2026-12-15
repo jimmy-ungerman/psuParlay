@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { api } from '../api/index.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import ReactionBar from './ReactionBar.jsx';
@@ -114,6 +114,10 @@ export default function ParlayCard() {
   const [fdInput, setFdInput] = useState('');
   const [linkSaving, setLinkSaving] = useState(false);
   const [editingLinks, setEditingLinks] = useState(false);
+  // Read by the poll, which outlives any one render.
+  const editingLinksRef = useRef(false);
+  editingLinksRef.current = editingLinks;
+  const shownWeekRef = useRef(null);
 
   const loadReactions = useCallback(async (w, s) => {
     if (!w || !s) return;
@@ -134,26 +138,38 @@ export default function ParlayCard() {
           api.getParlayRecord(),
           api.getLeaderboard(),
         ]);
+        // Fetch everything for this week before showing any of it, so a poll that rolls
+        // over to a new week never pairs the new heading with the old week's links.
+        const [reactionsRes, linkRes, cv] = await Promise.all([
+          res.week && res.season ? api.getReactions(res.week, res.season).catch(() => null) : null,
+          api.getParlayLink(res.week, res.season),
+          api.getConsensus(res.week, res.season).catch(() => null),
+        ]);
+        const streakMap = {};
+        for (const entry of leaderboardRes.leaderboard || []) {
+          if (entry.id && entry.streak) streakMap[entry.id] = entry.streak;
+        }
+
+        const weekKey = `${res.season}:${res.week}`;
+        const rolledOver = shownWeekRef.current !== null && shownWeekRef.current !== weekKey;
+        shownWeekRef.current = weekKey;
+
         setPicks(res.picks || []);
         setWeek(res.week);
         setSeason(res.season);
         setAllUsers(usersRes.users || []);
         setParlayRecord(recordRes.allTime || null);
-        const streakMap = {};
-        for (const entry of leaderboardRes.leaderboard || []) {
-          if (entry.id && entry.streak) streakMap[entry.id] = entry.streak;
-        }
         setStreaks(streakMap);
-        await loadReactions(res.week, res.season);
-        const linkRes = await api.getParlayLink(res.week, res.season);
+        if (reactionsRes) setReactions(reactionsRes.reactions || []);
         setParlayLinks(linkRes);
-        setDkInput(linkRes.draftkings_url || '');
-        setFdInput(linkRes.fanduel_url || '');
-        try {
-          const cv = await api.getConsensus(res.week, res.season);
-          setConsensus(cv.consensusReached ? cv : null);
-        } catch { setConsensus(null); }
-
+        setConsensus(cv?.consensusReached ? cv : null);
+        // An open link editor holds an edit for the week it was opened on: a poll must not
+        // overwrite it, and a new week must not inherit it.
+        if (rolledOver) setEditingLinks(false);
+        if (rolledOver || !editingLinksRef.current) {
+          setDkInput(linkRes.draftkings_url || '');
+          setFdInput(linkRes.fanduel_url || '');
+        }
       } catch (err) {
         setError(err.message);
       } finally {
@@ -432,7 +448,7 @@ export default function ParlayCard() {
         </div>
       )}
 
-      {totalLegs > 0 && <TrashTalk week={week} season={season} />}
+      {totalLegs > 0 && <TrashTalk key={`${season}:${week}`} week={week} season={season} />}
     </div>
   );
 }
