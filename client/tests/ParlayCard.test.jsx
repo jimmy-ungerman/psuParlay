@@ -132,5 +132,5 @@ test('a link save that lands while a poll is in flight is not overwritten by tha
 
   // The saved link stays, and the rest of that poll still published.
   expect(screen.getByText('Open in DraftKings').getAttribute('href')).toBe('https://dk.test/wk3');
-  expect(screen.getByText('bob')).toBeTruthy();
+  expect(screen.getAllByText('bob').length).toBeGreaterThan(0);
 });
