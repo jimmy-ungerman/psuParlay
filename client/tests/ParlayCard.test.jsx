@@ -5,10 +5,10 @@ const api = {
   getPicks: vi.fn(), getUsers: vi.fn(async () => ({ users: [] })), getParlayRecord: vi.fn(async () => ({})),
   getLeaderboard: vi.fn(async () => ({ leaderboard: [] })), getReactions: vi.fn(async () => ({ reactions: [] })),
   getParlayLink: vi.fn(async () => ({})), getConsensus: vi.fn(async () => ({ consensusReached: false })),
-  getComments: vi.fn(async () => ({ comments: [] })),
+  getComments: vi.fn(async () => ({ comments: [] })), setParlayLink: vi.fn(),
 };
 vi.mock('../api/index.js', () => ({ api }));
-vi.mock('../context/AuthContext.jsx', () => ({ useAuth: () => ({ user: { id: 1, username: 'ann' } }) }));
+vi.mock('../context/AuthContext.jsx', () => ({ useAuth: () => ({ user: { id: 1, username: 'ann', isAdmin: true } }) }));
 
 const { default: ParlayCard } = await import('../components/ParlayCard.jsx');
 
@@ -65,4 +65,44 @@ test('a poll that rolls over keeps the old week and its links until the new link
 
   await act(async () => { release({ draftkings_url: 'https://dk.test/wk4' }); });
   await screen.findByText('Week 4');
+});
+
+test('a poll that finishes after a newer one does not roll the slip back a week', async () => {
+  api.getPicks.mockReset();
+  api.getPicks.mockResolvedValueOnce(weekOf(3)).mockResolvedValueOnce(weekOf(3)).mockResolvedValueOnce(weekOf(4));
+  render(<ParlayCard />);
+  await screen.findByText('Week 3');
+
+  let release;
+  api.getConsensus.mockReturnValueOnce(new Promise(r => { release = r; }));
+  await poll(); // the week 3 poll is held up on its consensus request
+  await poll(); // the next poll publishes week 4 first
+  await screen.findByText('Week 4');
+  fireEvent.change(screen.getByPlaceholderText('Say something…'), { target: { value: 'new week talk' } });
+
+  await act(async () => { release({ consensusReached: false }); });
+
+  expect(screen.getByText('Week 4')).toBeTruthy();
+  expect(screen.getByPlaceholderText('Say something…').value).toBe('new week talk');
+});
+
+test('a link save still in flight at rollover does not put its week back on the new slip', async () => {
+  api.getPicks.mockReset();
+  api.getPicks.mockResolvedValueOnce(weekOf(3)).mockResolvedValueOnce(weekOf(4));
+  api.getParlayLink.mockResolvedValueOnce({}).mockResolvedValueOnce({ draftkings_url: 'https://dk.test/wk4' });
+  let finishSave;
+  api.setParlayLink.mockReturnValueOnce(new Promise(r => { finishSave = r; }));
+  render(<ParlayCard />);
+  await screen.findByText('Week 3');
+
+  fireEvent.click(screen.getByLabelText('Edit sportsbook links'));
+  fireEvent.change(screen.getByPlaceholderText('Paste the DraftKings link'), { target: { value: 'https://dk.test/wk3' } });
+  fireEvent.click(screen.getByText('Save links'));
+  await poll();
+  await screen.findByText('Week 4');
+
+  await act(async () => { finishSave({ draftkings_url: 'https://dk.test/wk3' }); });
+
+  const link = screen.getByText('Open in DraftKings');
+  expect(link.getAttribute('href')).toBe('https://dk.test/wk4');
 });

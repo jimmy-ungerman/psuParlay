@@ -130,7 +130,13 @@ export default function ParlayCard() {
   useEffect(() => {
     // Only the first load shows the loading state. A poll refreshes in place:
     // unmounting the slip every minute would drop an unsent trash-talk draft.
+    // Polls can finish out of order. Each one numbers itself, and one that finishes after a
+    // newer poll has published is dropped, so a slow poll can't roll the slip back a week.
+    let latest = 0;
+    let published = 0;
+    let cancelled = false;
     async function load() {
+      const seq = ++latest;
       try {
         const [res, usersRes, recordRes, leaderboardRes] = await Promise.all([
           api.getPicks(),
@@ -149,6 +155,9 @@ export default function ParlayCard() {
         for (const entry of leaderboardRes.leaderboard || []) {
           if (entry.id && entry.streak) streakMap[entry.id] = entry.streak;
         }
+
+        if (cancelled || seq < published) return;
+        published = seq;
 
         const weekKey = `${res.season}:${res.week}`;
         const rolledOver = shownWeekRef.current !== null && shownWeekRef.current !== weekKey;
@@ -171,14 +180,14 @@ export default function ParlayCard() {
           setFdInput(linkRes.fanduel_url || '');
         }
       } catch (err) {
-        setError(err.message);
+        if (!cancelled && seq >= published) setError(err.message);
       } finally {
         setLoading(false);
       }
     }
     load();
     const interval = setInterval(load, 60000);
-    return () => clearInterval(interval);
+    return () => { cancelled = true; clearInterval(interval); };
   }, [loadReactions]);
 
   if (loading) return <div className="p-6 text-center text-chalk-faint">Loading the slip…</div>;
@@ -357,11 +366,16 @@ export default function ParlayCard() {
               disabled={linkSaving}
               onClick={async () => {
                 setLinkSaving(true);
+                const savedFor = `${season}:${week}`;
                 try {
                   const normalize = u => (u ? (u.startsWith('http') ? u : `https://${u}`) : null);
                   const res = await api.setParlayLink(week, season, normalize(dkInput.trim()), normalize(fdInput.trim()));
-                  setParlayLinks(res);
-                  setEditingLinks(false);
+                  // The save lands on the week it was made for; if a poll has moved the slip on
+                  // since, that week's links are already on screen and must not be replaced.
+                  if (shownWeekRef.current === savedFor) {
+                    setParlayLinks(res);
+                    setEditingLinks(false);
+                  }
                 } finally {
                   setLinkSaving(false);
                 }
