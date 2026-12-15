@@ -106,3 +106,31 @@ test('a link save still in flight at rollover does not put its week back on the 
   const link = screen.getByText('Open in DraftKings');
   expect(link.getAttribute('href')).toBe('https://dk.test/wk4');
 });
+
+// Regression: a poll's link GET can be answered before an admin saves the week's links and
+// then publish after the save lands, putting the old (empty) links back on the slip.
+test('a link save that lands while a poll is in flight is not overwritten by that poll', async () => {
+  api.getPicks.mockReset();
+  const bob = { ...pick, id: 2, user_id: 2, display_name: 'bob' };
+  api.getPicks.mockResolvedValueOnce(weekOf(3)).mockResolvedValueOnce({ picks: [pick, bob], week: 3, season: 2027 });
+  api.getParlayLink.mockResolvedValue({}); // what the poll's GET sees: nothing saved yet
+  render(<ParlayCard />);
+  await screen.findByText('Week 3');
+
+  let releasePoll;
+  api.getConsensus.mockReturnValueOnce(new Promise(r => { releasePoll = r; }));
+  await poll(); // the poll has its link answer and is held up on the consensus request
+
+  api.setParlayLink.mockResolvedValueOnce({ draftkings_url: 'https://dk.test/wk3' });
+  fireEvent.click(screen.getByLabelText('Edit sportsbook links'));
+  fireEvent.change(screen.getByPlaceholderText('Paste the DraftKings link'), { target: { value: 'https://dk.test/wk3' } });
+  fireEvent.click(screen.getByText('Save links'));
+  await screen.findByText('Open in DraftKings'); // the save has landed
+  expect(screen.getByText('Open in DraftKings').getAttribute('href')).toBe('https://dk.test/wk3');
+
+  await act(async () => { releasePoll({ consensusReached: false }); });
+
+  // The saved link stays, and the rest of that poll still published.
+  expect(screen.getByText('Open in DraftKings').getAttribute('href')).toBe('https://dk.test/wk3');
+  expect(screen.getByText('bob')).toBeTruthy();
+});

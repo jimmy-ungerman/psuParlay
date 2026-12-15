@@ -118,6 +118,9 @@ export default function ParlayCard() {
   const editingLinksRef = useRef(false);
   editingLinksRef.current = editingLinks;
   const shownWeekRef = useRef(null);
+  // Bumped by every successful link save. A poll notes it before its GETs; if it has moved by
+  // the time the poll publishes, the poll's link answer may predate the save.
+  const linkRevRef = useRef(0);
 
   const loadReactions = useCallback(async (w, s) => {
     if (!w || !s) return;
@@ -137,6 +140,7 @@ export default function ParlayCard() {
     let cancelled = false;
     async function load() {
       const seq = ++latest;
+      const linkRev = linkRevRef.current;
       try {
         const [res, usersRes, recordRes, leaderboardRes] = await Promise.all([
           api.getPicks(),
@@ -170,14 +174,20 @@ export default function ParlayCard() {
         setParlayRecord(recordRes.allTime || null);
         setStreaks(streakMap);
         if (reactionsRes) setReactions(reactionsRes.reactions || []);
-        setParlayLinks(linkRes);
         setConsensus(cv?.consensusReached ? cv : null);
-        // An open link editor holds an edit for the week it was opened on: a poll must not
-        // overwrite it, and a new week must not inherit it.
-        if (rolledOver) setEditingLinks(false);
-        if (rolledOver || !editingLinksRef.current) {
-          setDkInput(linkRes.draftkings_url || '');
-          setFdInput(linkRes.fanduel_url || '');
+        // A link save that landed while this poll was in flight can't be in its link answer.
+        // Keep what the save put on screen and publish the rest. A rollover is the exception:
+        // the save was for the week the slip showed, not the new week these links belong to.
+        const linksStale = linkRev !== linkRevRef.current && !rolledOver;
+        if (!linksStale) {
+          setParlayLinks(linkRes);
+          // An open link editor holds an edit for the week it was opened on: a poll must not
+          // overwrite it, and a new week must not inherit it.
+          if (rolledOver) setEditingLinks(false);
+          if (rolledOver || !editingLinksRef.current) {
+            setDkInput(linkRes.draftkings_url || '');
+            setFdInput(linkRes.fanduel_url || '');
+          }
         }
       } catch (err) {
         if (!cancelled && seq >= published) setError(err.message);
@@ -370,6 +380,7 @@ export default function ParlayCard() {
                 try {
                   const normalize = u => (u ? (u.startsWith('http') ? u : `https://${u}`) : null);
                   const res = await api.setParlayLink(week, season, normalize(dkInput.trim()), normalize(fdInput.trim()));
+                  linkRevRef.current += 1;
                   // The save lands on the week it was made for; if a poll has moved the slip on
                   // since, that week's links are already on screen and must not be replaced.
                   if (shownWeekRef.current === savedFor) {
