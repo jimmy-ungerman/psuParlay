@@ -24,17 +24,19 @@ function Countdown({ deadline, hasPick, onExpire }) {
   const [timeLeft, setTimeLeft] = useState(null);
   useEffect(() => {
     if (!deadline) return;
+    // Returns true once the deadline has passed, so the ticker can stop.
     function tick() {
       const diff = deadline - Date.now();
-      if (diff <= 0) { setTimeLeft(null); onExpire?.(); return; }
+      if (diff <= 0) { setTimeLeft(null); onExpire?.(); return true; }
       const d = Math.floor(diff / 86400000);
       const h = Math.floor((diff % 86400000) / 3600000);
       const m = Math.floor((diff % 3600000) / 60000);
       const s = Math.floor((diff % 60000) / 1000);
       setTimeLeft({ d, h, m, s, total: diff });
+      return false;
     }
-    tick();
-    const id = setInterval(tick, 1000);
+    if (tick()) return;
+    const id = setInterval(() => { if (tick()) clearInterval(id); }, 1000);
     return () => clearInterval(id);
   }, [deadline]);
 
@@ -348,7 +350,7 @@ export default function WeekPicker() {
             <p className="text-xs text-ink-dim italic mt-2">"{myPick.note}"</p>
           ) : null}
 
-          <p className="text-[0.65rem] text-ink-dim mt-2">Locks at kickoff — change it any time before then.</p>
+          <p className="text-[0.65rem] text-ink-dim mt-2">Locks at 11:30 AM ET Saturday — change it any time before then.</p>
         </div>
       )}
 

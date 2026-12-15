@@ -103,6 +103,23 @@ describe('leaderboard history', () => {
     assert.deepEqual(body.history[1].picks.map(p => p.badge), ['mvp', 'mvp']);
   });
 
+  test('a week with wins and legs still to play is pending, not a push', async () => {
+    const SEASON = 2032;
+    const leg = (n, userId, status, result, scores) => {
+      query(`INSERT INTO games (espn_id, home_team, away_team, home_spread, total, commence_time, week_number, season, status, home_score, away_score)
+             VALUES ($1, 'H', 'A', -3, 50, '2032-10-02T16:00:00Z', 1, $2, $3, $4, $5)`,
+        [`p${n}`, SEASON, status, scores[0], scores[1]]);
+      const { rows } = query('SELECT id FROM games WHERE espn_id = $1', [`p${n}`]);
+      query(`INSERT INTO picks (user_id, game_id, week_number, season, picked_team, result) VALUES ($1,$2,1,$3,'home',$4)`,
+        [userId, rows[0].id, SEASON, result]);
+    };
+    leg(1, 1, 'complete', 'win', [30, 20]);
+    leg(2, 2, 'scheduled', 'pending', [null, null]);
+
+    const { body } = await get(`/api/leaderboard/history?season=${SEASON}`);
+    assert.equal(body.history[0].parlay_result, 'pending');
+  });
+
   test('past seasons: same shape, margin from spread_value, no stray week_number on picks', async () => {
     query(`INSERT INTO historical_picks (season, week_number, display_name, user_id, result, spread_value, picked_team, canonical_team)
            VALUES (2020, 1, 'ann', 1, 'win', 9.5, 'OSU -3', 'Ohio State'),
